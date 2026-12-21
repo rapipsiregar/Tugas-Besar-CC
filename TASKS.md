@@ -21,7 +21,7 @@ Dokumen ini menjadi kendali eksekusi bertahap untuk proyek **Topik 3: Reservasi 
 | 6 | `TASK-06` | TDD Horizontal Scaling & Benchmark Grafana k6 (`1` vs `2` vs `3` Replika) | Otomatis | `DONE` |
 | 7 | `TASK-07` | Pembaruan Grafik Empiris k6, Workbook Excel & `README.md` | Otomatis | `DONE` |
 | 8 | `TASK-08` | Simulasi 4-Stage `Jenkinsfile`, Git Commit Per Anggota & Verifikasi Push | Otomatis + Auth | `DONE` |
-| 9 | `TASK-09` | Audit Final Deliverable, Cheat-Sheet Demo Video 6–8 Menit & Persiapan LMS | Audit Final | `PENDING` |
+| 9 | `TASK-09` | Audit Final Deliverable, Cheat-Sheet Demo Video 6–8 Menit & Persiapan LMS | Audit Final | `DONE` |
 
 ---
 
@@ -74,5 +74,5 @@ Dokumen ini menjadi kendali eksekusi bertahap untuk proyek **Topik 3: Reservasi 
 - **Green & Verify:** Susun commit Git terstruktur per peran 4 anggota pada branch `main` (dan push ke `https://github.com/rapipsiregar/Tugas-Besar-CC` bila kredensial Git tersedia di mesin).
 
 ### `TASK-09` — Audit Final Deliverable, Cheat-Sheet Demo Video 6–8 Menit & Persiapan LMS
-- **Status:** `PENDING`
+- **Status:** `DONE`
 - **Red & Green:** Audit seluruh 6 komponen rubrik pada `TODO.md` + Halaman 5 PDF, pastikan klaster berada pada kondisi siap demo (`--scale backend=2`), dan siapkan ringkasan perintah siap-copy untuk rekaman video demo 6–8 menit serta langkah klik terakhir di Jenkins/GitHub UI.

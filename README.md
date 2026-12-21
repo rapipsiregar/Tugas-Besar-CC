@@ -153,9 +153,10 @@ Berkas [`Jenkinsfile`](Jenkinsfile) mengimplementasikan 4 stage deklaratif yang 
 
 ## 📁 8. Struktur Proyek, Aset & Referensi
 
-- [`TODO.md`](TODO.md) — Daftar tugas terstruktur per fase dan pemetaan rubrik penilaian (100%).
-- [`aset/`](aset/) — Diagram arsitektur, ERD & workflow, diagram CI/CD, grafik rubrik, grafik target k6, dan workbook [`evaluasi_dan_benchmark_k6.xlsx`](aset/evaluasi_dan_benchmark_k6.xlsx).
-- [`referensi/`](referensi/) — [`daftar_pustaka.md`](referensi/daftar_pustaka.md), [`panduan_instalasi_dan_pengujian.md`](referensi/panduan_instalasi_dan_pengujian.md), [`panduan_jenkins_webhook.md`](referensi/panduan_jenkins_webhook.md), dan [`skrip_video_demo.md`](referensi/skrip_video_demo.md).
+- [`TODO.md`](TODO.md) & [`TASKS.md`](TASKS.md) — Daftar tugas terstruktur per fase, antrean TDD, dan pemetaan rubrik penilaian (100%).
+- [`DESIGN.md`](DESIGN.md) — Dokumen arah visual, sistem palet Terang/Gelap berkontras WCAG AA, dan alasan desain satu baris (`antislop`).
+- [`aset/`](aset/) — Diagram arsitektur, ERD & workflow, diagram CI/CD, grafik rubrik, grafik perbandingan empiris k6 ([`grafik_k6_perbandingan_replika.png`](aset/grafik_k6_perbandingan_replika.png)), [`k6_results.json`](aset/k6_results.json), dan workbook [`evaluasi_dan_benchmark_k6.xlsx`](aset/evaluasi_dan_benchmark_k6.xlsx).
+- [`referensi/`](referensi/) — [`daftar_pustaka.md`](referensi/daftar_pustaka.md), [`panduan_instalasi_dan_pengujian.md`](referensi/panduan_instalasi_dan_pengujian.md), [`panduan_jenkins_webhook.md`](referensi/panduan_jenkins_webhook.md), [`skrip_video_demo.md`](referensi/skrip_video_demo.md), dan [`cheat_sheet_demo.md`](referensi/cheat_sheet_demo.md).
 - [`backend/`](backend/) — REST API Python Flask, unit tests, dan `Dockerfile`.
 - [`frontend/`](frontend/) — Antarmuka web HTML5, CSS3, dan Vanilla JS `fetch()`.
 - [`tests/stress_test.js`](tests/stress_test.js) — Skrip stress test Grafana k6.
