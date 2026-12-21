@@ -12,8 +12,8 @@ venv/
 .DS_Store
 Thumbs.db
 
-# Berkas pendukung lokal (tidak di-push ke repositori GitHub)
-/aset/
+# Berkas kerja pribadi di lokal (tidak di-push ke repositori GitHub)
+/aset/grafik_rubrik_penilaian.png
 /referensi/
 /scripts/
 /TODO.md

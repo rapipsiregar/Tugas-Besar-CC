@@ -29,7 +29,18 @@ Aplikasi **RuangKu** menyelesaikan permasalahan pemesanan ruang rapat dan studio
 - **Validasi Anti Double-Booking:** Menggunakan transaksi SQLite `BEGIN IMMEDIATE` untuk mengecek tumpang tindih waktu (`existing.start_time < new.end_time AND existing.end_time > new.start_time`) pada ruangan dan tanggal yang sama untuk status aktif (`Pending`, `Confirmed`).
 - **Alur Status Workflow:** `Pending` (*Menunggu*) → `Confirmed` (*Disetujui*) → `Completed` (*Selesai*), atau `Cancelled` (*Dibatalkan* dari `Pending`/`Confirmed`, yang otomatis melepas kuncian slot waktu agar jam tersebut dapat dipesan ulang).
 
-### A. Relasi Dua Entitas Data (`rooms` 1 : N `reservations`)
+### Pratinjau Antarmuka Web (`http://localhost:8080`)
+
+**1. Halaman Katalog Ruang & Studio**
+![Halaman Katalog Ruang dan Studio](aset/preview_ui_ruangku.png)
+
+**2. Halaman Jadwal, Garis Waktu Harian & Tabel Reservasi**
+![Halaman Garis Waktu Harian dan Tabel Reservasi](aset/preview_ui_jadwal_timeline.png)
+
+### A. Relasi Dua Entitas Data (`rooms` 1 : N `reservations`) & Alur Status
+
+![Diagram Relasi 2 Entitas dan Workflow Reservasi](aset/erd_dan_workflow_reservasi.png)
+
 ```mermaid
 erDiagram
     ROOMS ||--o{ RESERVATIONS : "memiliki jadwal (room_id)"
@@ -76,6 +87,8 @@ flowchart TD
 ## 🏗️ 3. Arsitektur Jaringan, Load Balancing & Volume
 
 Seluruh layanan berjalan secara *always-on* di dalam **Custom Bridge Network (`app-net`)** menggunakan **Embedded DNS Docker (`127.0.0.11`)** tanpa *hardcode IP*:
+
+![Diagram Arsitektur Multi-Container](aset/arsitektur_sistem.png)
 
 ```mermaid
 flowchart LR
@@ -157,7 +170,7 @@ docker run --rm --network "$NET_NAME" -v "$(pwd)/tests:/tests" grafana/k6 run -e
 
 ## 📈 6. Tabel Hasil Benchmark Grafana k6 (1 vs 2 vs 3 Replika)
 
-Skrip [`tests/stress_test.js`](tests/stress_test.js) dijalankan menggunakan kontainer `grafana/k6:latest` langsung di jaringan internal `tubescc_app-net` (`BASE_URL=http://nginx`) dengan profil *ramp-up* hingga **50 Virtual Users selama 60 detik** (~90% beban baca katalog/jadwal + ~10% transaksi tulis `POST → PUT → DELETE` bebas bentrok).
+Skrip [`tests/stress_test.js`](tests/stress_test.js) dijalankan menggunakan kontainer `grafana/k6:latest` langsung di jaringan internal `tubescc_app-net` (`BASE_URL=http://nginx`) dengan profil *ramp-up* hingga **50 Virtual Users selama 60 detik** (~90% beban baca katalog/jadwal + ~10% transaksi tulis `POST → PUT → DELETE` bebas bentrok). Data lengkap hasil pengukuran tersimpan pada [`aset/k6_results.json`](aset/k6_results.json) dan workbook [`aset/evaluasi_dan_benchmark_k6.xlsx`](aset/evaluasi_dan_benchmark_k6.xlsx).
 
 | Skenario Skala | Replika | Peak VUs | Total Requests | Throughput (RPS) | Avg Latency | p(95) Latency | Error Rate | Container IDs (`X-Handled-By`) | Status SLA (`p95 < 300ms` & `err < 1%`) |
 |---|---:|---:|---:|---:|---:|---:|---:|---|---|
@@ -170,6 +183,8 @@ Skrip [`tests/stress_test.js`](tests/stress_test.js) dijalankan menggunakan kont
 - **Penurunan Tail Latency `p(95)`:** Latency `p(95)` turun drastis sebesar **-47,7%** pada 2 replika (`52,01 ms` → `27,18 ms`) dan **-73,9%** pada 3 replika (`13,55 ms`), seluruhnya jauh di bawah batas maksimum **300 ms**.
 - **Optimasi Koneksi Upstream:** Penggunaan `zone backend_zone 64k;` menjaga akurasi Round Robin lintas worker Nginx, sedangkan `keepalive 32;` mencegah habisnya *ephemeral TCP source port* (`TIME_WAIT`) saat menangani > 60.000 request/menit sehingga *error rate* terjaga di **`≤ 0,003%`** (target `< 1%`).
 
+![Grafik Perbandingan Empiris Grafana k6 1 vs 2 vs 3 Replika](aset/grafik_k6_perbandingan_replika.png)
+
 ---
 
 ## 🤖 7. Otomatisasi CI/CD Pipeline Jenkins
@@ -179,6 +194,8 @@ Berkas [`Jenkinsfile`](Jenkinsfile) mengimplementasikan 4 stage deklaratif yang 
 2. **Syntax & Integrity Test** — menjalankan `python3 -m py_compile`, `unittest`, dan `docker compose config -q`.
 3. **Build & Scale Deploy** — menjalankan `docker compose up -d --build --scale backend=2`.
 4. **Health Check Verification** — menguji `curl -f` ke `/health` dan `/rooms` serta memverifikasi header `X-Handled-By`.
+
+![Diagram Alur Otomatisasi CI/CD Jenkins 4 Stages](aset/cicd_pipeline_jenkins.png)
 
 ```mermaid
 flowchart LR
@@ -194,6 +211,7 @@ flowchart LR
 
 ```text
 Tugas-Besar-CC/
+├── aset/                     # Gambar pratinjau UI, diagram arsitektur/ERD/CI-CD, grafik & data hasil k6
 ├── backend/
 │   ├── app.py                # REST API Flask + SQLite WAL + Validasi Anti Double-Booking
 │   ├── Dockerfile            # Image kontainer backend Python 3.12-slim + Gunicorn
@@ -202,8 +220,8 @@ Tugas-Besar-CC/
 │       └── test_api.py       # Unit & integration test REST API
 ├── frontend/
 │   ├── index.html            # Antarmuka web utama (HTML5 Semantik)
-│   ├── styles.css            # Tata letak responsif & Mode Terang/Gelap
-│   └── app.js                # Klien fetch() asinkron & telemetri X-Handled-By
+│   ├── styles.css            # Tata letak responsif, Garis Waktu Harian & Mode Terang/Gelap
+│   └── app.js                # Klien fetch() asinkron
 ├── tests/
 │   └── stress_test.js        # Skrip uji beban kerja Grafana k6
 ├── nginx.conf                # Konfigurasi Reverse Proxy Layer 7 & Round Robin Upstream
@@ -211,3 +229,13 @@ Tugas-Besar-CC/
 ├── Jenkinsfile               # Pipeline CI/CD deklaratif 4 Stage
 └── README.md                 # Dokumentasi arsitektur, API, instalasi & hasil benchmark k6
 ```
+
+---
+
+## 📚 9. Referensi Utama
+
+1. Docker Docs — *Compose Networking, Embedded DNS (`127.0.0.11`) & Named Volumes* (<https://docs.docker.com/compose/>)
+2. NGINX Admin Guide — *HTTP Load Balancing, Shared Upstream Zone & Reverse Proxy* (<https://docs.nginx.com/nginx/admin-guide/load-balancer/http-load-balancer/>)
+3. Pallets Projects & SQLite — *Flask 3.x REST API & SQLite Write-Ahead Logging (WAL)* (<https://www.sqlite.org/wal.html>)
+4. Grafana Labs — *Grafana k6 Load Testing Thresholds & Stages* (<https://grafana.com/docs/k6/latest/>)
+5. Jenkins Project — *Declarative Pipeline Syntax & GitHub Webhook Integration* (<https://www.jenkins.io/doc/book/pipeline/syntax/>)
