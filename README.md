@@ -27,8 +27,9 @@ Aplikasi **RuangKu** menyelesaikan permasalahan pemesanan ruang rapat dan studio
   1. `rooms`: Katalog ruang rapat & studio (`id`, `name`, `room_type`, `capacity`, `location`, `facilities`, `status`).
   2. `reservations`: Transaksi pemesanan ruang (`id`, `room_id` FK → `rooms.id`, `booker_name`, `booker_unit`, `purpose`, `date`, `start_time`, `end_time`, `status`, `notes`).
 - **Validasi Anti Double-Booking:** Menggunakan transaksi SQLite `BEGIN IMMEDIATE` untuk mengecek tumpang tindih waktu (`existing.start_time < new.end_time AND existing.end_time > new.start_time`) pada ruangan dan tanggal yang sama untuk status aktif (`Pending`, `Confirmed`).
-- **Alur Status Workflow:** `Pending` → `Confirmed` → `Completed` (atau `Cancelled` dari `Pending`/`Confirmed`, yang otomatis melepas slot waktu agar dapat dipesan ulang).
+- **Alur Status Workflow:** `Pending` (*Menunggu*) → `Confirmed` (*Disetujui*) → `Completed` (*Selesai*), atau `Cancelled` (*Dibatalkan* dari `Pending`/`Confirmed`, yang otomatis melepas kuncian slot waktu agar jam tersebut dapat dipesan ulang).
 
+### A. Relasi Dua Entitas Data (`rooms` 1 : N `reservations`)
 ```mermaid
 erDiagram
     ROOMS ||--o{ RESERVATIONS : "memiliki jadwal (room_id)"
@@ -53,6 +54,21 @@ erDiagram
         string status
         string notes
     }
+```
+
+### B. Alur Validasi Anti Double-Booking & Perubahan Status (*Workflow*)
+```mermaid
+flowchart TD
+    Req["Pengajuan / Ubah Jadwal\n(POST / PUT /reservations)"] --> Val{"Validasi Input &\nKondisi Ruang Available?"}
+    Val -->|"Tidak Valid"| E400["HTTP 400 / 404\nPermintaan Ditolak"]
+    Val -->|"Valid"| Lock["Transaksi SQLite BEGIN IMMEDIATE\nCek irisan jam pada ruang & tanggal sama\nuntuk status aktif (Pending / Confirmed)"]
+    Lock -->|"Terjadi Irisan Jam"| E409["HTTP 409 Conflict\nDouble Booking Ditolak"]
+    Lock -->|"Slot Kosong"| S_Pend["Status: Pending (Menunggu)\nSlot Waktu Terkunci (HTTP 201)"]
+
+    S_Pend -->|"Setujui (PUT)"| S_Conf["Status: Confirmed (Disetujui)\nSlot Waktu Tetap Terkunci"]
+    S_Pend -->|"Batalkan (PUT)"| S_Canc["Status: Cancelled (Dibatalkan)\nSlot Waktu Dilepas & Bisa Dipesan Ulang"]
+    S_Conf -->|"Tandai Selesai (PUT)"| S_Comp["Status: Completed (Selesai)\nRiwayat Pemakaian Tersimpan"]
+    S_Conf -->|"Batalkan (PUT)"| S_Canc
 ```
 
 ---
@@ -112,7 +128,7 @@ for i in {1..6}; do
   curl -s -D - http://localhost:8080/health -o /dev/null | grep -i X-Handled-By
 done
 ```
-Atau klik tombol **"Uji Load Balancer (5x Ping)"** langsung di bagian kanan atas antarmuka web.
+*(Header `X-Handled-By` juga dapat diamati langsung melalui tab **Network → Response Headers** pada Browser DevTools saat berinteraksi di antarmuka web.)*
 
 ### C. Uji Ketahanan Data (*Data Immunity*)
 ```bash

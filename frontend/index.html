@@ -3,267 +3,501 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RuangKu: Reservasi Ruang Rapat &amp; Studio</title>
+  <title>RuangKu: Peminjaman Ruang Rapat &amp; Studio Kampus</title>
+  <meta name="description" content="Layanan peminjaman dan penjadwalan ruang rapat serta studio kreatif kampus secara terpadu.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">RK</span>
-        <div>
-          <h1>RuangKu: Reservasi Ruang Rapat &amp; Studio</h1>
-          <p class="subtitle">Penjadwalan Terpusat Anti Double-Booking &bull; Klaster Multi-Kontainer Nginx + Flask</p>
+  <div class="app-shell">
+    <!-- Top Bar 3 Zona -->
+    <header class="topbar">
+      <div class="container topbar-main">
+        <a href="#konten-utama" id="brand-link" class="brand-link">RuangKu</a>
+
+        <nav aria-label="Navigasi utama" class="nav-desktop">
+          <button type="button" class="nav-tab active" data-tab="katalog" aria-current="page">
+            Katalog Ruang
+          </button>
+          <button type="button" class="nav-tab" data-tab="jadwal">
+            Jadwal &amp; Reservasi
+          </button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button type="button" id="btn-theme-toggle" class="btn btn-outline" aria-pressed="false">
+            Mode Gelap
+          </button>
+          <button type="button" id="btn-open-booking-top" class="btn btn-cobalt">
+            <svg class="icon-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span>Buat Reservasi</span>
+          </button>
         </div>
       </div>
 
-      <div class="topbar-controls">
-        <section class="telemetry-card" aria-label="Telemetri Load Balancer Nginx">
-          <div class="telemetry-meta">
-            <span class="telemetry-label">Kontainer Penjawab (<code>X-Handled-By</code>):</span>
-            <strong id="last-container-id" class="container-pill">Memuat...</strong>
-          </div>
-          <div class="telemetry-actions">
-            <button type="button" id="btn-lb-test" class="btn btn-header">Uji Load Balancer (5x Ping)</button>
-            <button type="button" id="btn-theme-toggle" class="btn btn-header" aria-pressed="false">Mode Gelap</button>
-          </div>
-          <div id="lb-ping-results" class="lb-ping-results" aria-live="polite"></div>
-        </section>
+      <!-- Navigasi Mobile Ringkas -->
+      <nav aria-label="Navigasi layar ponsel" class="nav-mobile">
+        <div class="container nav-mobile-inner">
+          <button type="button" class="nav-tab active" data-tab="katalog" aria-current="page">
+            Katalog Ruang
+          </button>
+          <button type="button" class="nav-tab" data-tab="jadwal">
+            Jadwal &amp; Reservasi
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <!-- Pita Ringkasan Layanan Kampus -->
+    <div class="summary-strip" role="region" aria-label="Ringkasan ketersediaan ruang">
+      <div class="container summary-inner">
+        <div class="summary-metrics">
+          <span>Ruang Siap Pakai: <strong id="stat-available-rooms" class="mono-num">0</strong></span>
+          <span class="divider-dot" aria-hidden="true">|</span>
+          <span>Peminjaman Aktif: <strong id="stat-active-bookings" class="mono-num">0</strong></span>
+          <span class="divider-dot" aria-hidden="true">|</span>
+          <span>Menunggu Persetujuan: <strong id="stat-pending-bookings" class="mono-num">0</strong></span>
+        </div>
+        <button type="button" id="btn-refresh-data" class="btn btn-outline btn-compact">
+          Segarkan Jadwal
+        </button>
       </div>
     </div>
-  </header>
 
-  <main class="container main-layout">
-    <!-- Bagian 1: Katalog Ruang (Entitas 1: rooms) -->
-    <section class="card rooms-section" aria-labelledby="rooms-heading">
-      <div class="section-header">
-        <div>
-          <h2 id="rooms-heading">1. Katalog Ruang Rapat &amp; Studio</h2>
-          <p class="section-desc">Klik "Pilih Ruang" untuk menyalin ruangan ke formulir pengajuan jadwal.</p>
-        </div>
-        <div class="filter-pills" role="group" aria-label="Filter tipe ruangan">
-          <button type="button" class="pill-btn active" data-room-filter="">Semua</button>
-          <button type="button" class="pill-btn" data-room-filter="Ruang Rapat">Ruang Rapat</button>
-          <button type="button" class="pill-btn" data-room-filter="Studio">Studio</button>
-        </div>
-      </div>
-      <div id="rooms-grid" class="rooms-grid" aria-live="polite">
-        <p class="state-box">Memuat katalog ruang rapat dan studio dari server...</p>
-      </div>
-    </section>
-
-    <!-- Bagian 2 & 3: Workspace Split (Formulir Pemesanan di kiri, Tabel Jadwal di kanan pada Desktop) -->
-    <div class="workspace-split">
-      <!-- Formulir Pemesanan (Entitas 2: reservations) -->
-      <section class="card booking-section" aria-labelledby="booking-heading">
-        <h2 id="booking-heading">2. Buat Reservasi Baru</h2>
-        <p class="section-desc">Jadwal divalidasi secara atomik di database untuk mencegah bentrok waktu pada ruang yang sama.</p>
-
-        <div id="booking-conflict-banner" class="alert-banner" role="alert" hidden></div>
-
-        <form id="booking-form" novalidate aria-labelledby="booking-heading">
-          <div class="field">
-            <label for="room_id">Ruang Rapat / Studio <span aria-hidden="true">*</span></label>
-            <span id="room-hint" class="hint">Pilih ruangan dari menu atau tekan tombol "Pilih Ruang" di katalog atas.</span>
-            <select id="room_id" name="room_id" required aria-describedby="room-hint" data-error="room-error">
-              <option value="">Pilih ruang rapat atau studio</option>
-            </select>
-            <div id="room-error" class="error-msg">Kesalahan: Pilih ruang rapat atau studio terlebih dahulu.</div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="field">
-              <label for="booker_name">Nama Pemesan <span aria-hidden="true">*</span></label>
-              <span id="name-hint" class="hint">Masukkan nama lengkap penanggung jawab.</span>
-              <input type="text" id="booker_name" name="booker_name" required minlength="2" maxlength="80" autocomplete="name" placeholder="Nama lengkap pemohon" aria-describedby="name-hint" data-error="name-error">
-              <div id="name-error" class="error-msg">Kesalahan: Nama pemesan minimal 2 karakter.</div>
-            </div>
-
-            <div class="field">
-              <label for="booker_unit">NIM / Unit / Divisi <span aria-hidden="true">*</span></label>
-              <span id="unit-hint" class="hint">Masukkan NIM mahasiswa atau nama unit kerja.</span>
-              <input type="text" id="booker_unit" name="booker_unit" required minlength="2" maxlength="60" autocomplete="organization" autocorrect="off" placeholder="NIM atau nama unit" aria-describedby="unit-hint" data-error="unit-error">
-              <div id="unit-error" class="error-msg">Kesalahan: NIM atau unit wajib diisi (minimal 2 karakter).</div>
-            </div>
-          </div>
-
-          <div class="field">
-            <label for="purpose">Keperluan / Agenda <span aria-hidden="true">*</span></label>
-            <span id="purpose-hint" class="hint">Tuliskan nama rapat, diskusi praktikum, atau sesi produksi studio.</span>
-            <input type="text" id="purpose" name="purpose" required minlength="3" maxlength="120" placeholder="Agenda kegiatan" aria-describedby="purpose-hint" data-error="purpose-error">
-            <div id="purpose-error" class="error-msg">Kesalahan: Agenda kegiatan minimal 3 karakter.</div>
-          </div>
-
-          <fieldset class="schedule-fieldset">
-            <legend>Waktu Penggunaan</legend>
-            <div class="form-row-3">
-              <div class="field">
-                <label for="date">Tanggal <span aria-hidden="true">*</span></label>
-                <input type="date" id="date" name="date" required data-error="date-error">
-                <div id="date-error" class="error-msg">Kesalahan: Pilih tanggal penggunaan yang valid.</div>
-              </div>
-              <div class="field">
-                <label for="start_time">Jam Mulai <span aria-hidden="true">*</span></label>
-                <input type="time" id="start_time" name="start_time" required data-error="start-error">
-                <div id="start-error" class="error-msg">Kesalahan: Isi jam mulai (format 24 jam).</div>
-              </div>
-              <div class="field">
-                <label for="end_time">Jam Selesai <span aria-hidden="true">*</span></label>
-                <input type="time" id="end_time" name="end_time" required data-error="end-error">
-                <div id="end-error" class="error-msg">Kesalahan: Jam selesai harus lebih besar dari jam mulai.</div>
-              </div>
-            </div>
-          </fieldset>
-
-          <div class="field">
-            <label for="notes">Catatan Tambahan (Opsional)</label>
-            <textarea id="notes" name="notes" rows="2" maxlength="250" placeholder="Kebutuhan perangkat tambahan atau konfigurasi ruang"></textarea>
-          </div>
-
-          <div class="form-actions">
-            <button type="submit" id="btn-submit-booking" class="btn btn-accent">Ajukan Reservasi</button>
-            <button type="reset" class="btn btn-secondary">Reset Formulir</button>
-          </div>
-        </form>
-      </section>
-
-      <!-- Daftar & Workflow Reservasi -->
-      <section class="card reservations-section" aria-labelledby="reservations-heading">
-        <div class="section-header">
+    <!-- Konten Utama -->
+    <main id="konten-utama" class="container main-area">
+      <!-- TAMPILAN 1: KATALOG RUANG -->
+      <section id="view-katalog" class="view-section" aria-labelledby="katalog-heading">
+        <div class="page-head">
           <div>
-            <h2 id="reservations-heading">3. Daftar &amp; Alur Status Reservasi</h2>
-            <p class="section-desc">Alur status: <strong>Pending</strong> &rarr; <strong>Confirmed</strong> &rarr; <strong>Completed</strong>, atau <strong>Cancelled</strong> untuk melepas slot waktu.</p>
+            <h1 id="katalog-heading">Katalog Ruang &amp; Studio</h1>
+            <p class="page-subtitle">
+              Pilih ruang rapat atau studio kreatif untuk melihat jadwal pemakaian maupun mengajukan peminjaman.
+            </p>
           </div>
-          <button type="button" id="btn-refresh" class="btn btn-secondary">Muat Ulang</button>
+          <button type="button" id="btn-open-add-room" class="btn btn-outline">
+            <svg class="icon-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <span>Tambah Ruang</span>
+          </button>
         </div>
 
-        <search>
-          <form id="filter-form" class="filter-bar" aria-label="Filter daftar reservasi">
-            <div class="filter-item">
-              <label for="filter-q">Cari Pemesan / Agenda</label>
-              <input type="search" id="filter-q" name="q" placeholder="Ketik nama, NIM, atau agenda" autocorrect="off" autocapitalize="none" spellcheck="false">
-            </div>
-            <div class="filter-item">
-              <label for="filter-room">Ruangan</label>
-              <select id="filter-room" name="room_id">
-                <option value="">Semua Ruangan</option>
+        <search aria-label="Saring daftar ruang" class="catalog-filter-bar">
+          <div role="group" aria-label="Kategori ruangan" class="segmented-group">
+            <button type="button" class="seg-btn active" data-room-type="Semua" aria-pressed="true">Semua</button>
+            <button type="button" class="seg-btn" data-room-type="Ruang Rapat" aria-pressed="false">Ruang Rapat</button>
+            <button type="button" class="seg-btn" data-room-type="Studio" aria-pressed="false">Studio</button>
+          </div>
+
+          <div class="catalog-filter-inputs">
+            <div class="field-inline">
+              <label class="visually-hidden" for="room-status-filter">Kondisi ruangan</label>
+              <select id="room-status-filter" class="control-input">
+                <option value="Semua">Semua Kondisi</option>
+                <option value="Available">Tersedia</option>
+                <option value="Maintenance">Dalam Perawatan</option>
               </select>
             </div>
-            <div class="filter-item">
-              <label for="filter-status">Status</label>
-              <select id="filter-status" name="status">
-                <option value="">Semua Status</option>
-                <option value="Pending">Pending</option>
-                <option value="Confirmed">Confirmed</option>
-                <option value="Completed">Completed</option>
-                <option value="Cancelled">Cancelled</option>
-              </select>
+
+            <div class="search-input-wrap">
+              <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.7"/>
+                <path d="M13.2 13.2L17 17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+              </svg>
+              <label class="visually-hidden" for="room-search-input">Cari nama ruang atau fasilitas</label>
+              <input
+                type="search"
+                id="room-search-input"
+                class="control-input has-search-icon"
+                placeholder="Cari ruang atau fasilitas..."
+                autocorrect="off"
+                spellcheck="false"
+              >
             </div>
-            <div class="filter-item">
-              <label for="filter-date">Tanggal</label>
-              <input type="date" id="filter-date" name="date">
-            </div>
-            <div class="filter-actions">
-              <button type="submit" class="btn btn-primary">Terapkan</button>
-              <button type="button" id="btn-clear-filter" class="btn btn-secondary">Bersihkan</button>
-            </div>
-          </form>
+          </div>
         </search>
 
-        <div tabindex="0" role="region" aria-labelledby="reservations-table-caption" class="table-wrapper">
-          <table id="reservations-table">
-            <caption id="reservations-table-caption" class="table-caption">
-              Jadwal Reservasi Tercatat (<span id="reservations-count">0</span> entri)
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Ruang / Studio</th>
-                <th scope="col">Tanggal &amp; Jam</th>
-                <th scope="col">Pemesan &amp; Unit</th>
-                <th scope="col">Keperluan</th>
-                <th scope="col">Status</th>
-                <th scope="col">Aksi Workflow</th>
-              </tr>
-            </thead>
-            <tbody id="reservations-tbody">
-              <tr>
-                <td colspan="6" class="empty-cell">Memuat jadwal reservasi dari server...</td>
-              </tr>
-            </tbody>
-          </table>
+        <div id="rooms-container" aria-live="polite">
+          <div class="empty-card">
+            <p class="empty-title">Memuat daftar ruang dan studio...</p>
+          </div>
         </div>
       </section>
-    </div>
-  </main>
 
-  <!-- Modal Edit Jadwal (Native <dialog>) -->
-  <dialog id="edit-dialog" aria-labelledby="edit-dialog-title" closedby="any">
-    <div class="dialog-header">
-      <h1 id="edit-dialog-title">Edit Jadwal Reservasi</h1>
+      <!-- TAMPILAN 2: JADWAL & RESERVASI -->
+      <section id="view-jadwal" class="view-section" aria-labelledby="jadwal-heading" hidden>
+        <div class="page-head">
+          <div>
+            <h1 id="jadwal-heading">Jadwal &amp; Reservasi</h1>
+            <p class="page-subtitle">
+              Pantau ketersediaan jam pemakaian ruang secara visual dan kelola pengajuan jadwal kegiatan.
+            </p>
+          </div>
+
+          <div role="group" aria-label="Pilihan tampilan jadwal" class="segmented-group">
+            <button type="button" class="seg-btn active" data-view-mode="timeline" aria-pressed="true">Garis Waktu</button>
+            <button type="button" class="seg-btn" data-view-mode="tabel" aria-pressed="false">Daftar Tabel</button>
+          </div>
+        </div>
+
+        <search aria-label="Saring daftar peminjaman" class="schedule-filter-stack">
+          <div class="schedule-filter-grid">
+            <div class="search-input-wrap">
+              <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.7"/>
+                <path d="M13.2 13.2L17 17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+              </svg>
+              <label class="visually-hidden" for="res-search-input">Cari peminjam atau keperluan</label>
+              <input
+                type="search"
+                id="res-search-input"
+                class="control-input has-search-icon"
+                placeholder="Cari nama peminjam, organisasi, atau kegiatan..."
+                autocorrect="off"
+                spellcheck="false"
+              >
+            </div>
+
+            <div>
+              <label class="visually-hidden" for="res-room-filter">Pilih ruangan</label>
+              <select id="res-room-filter" class="control-input">
+                <option value="all">Semua Ruangan</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="visually-hidden" for="res-date-filter">Pilih tanggal</label>
+              <input type="date" id="res-date-filter" class="control-input mono-num">
+            </div>
+
+            <button type="button" id="btn-reset-schedule-filter" class="btn btn-outline">
+              Atur Ulang Filter
+            </button>
+          </div>
+
+          <div role="group" aria-label="Saring menurut status pengajuan" class="segmented-group status-tabs">
+            <button type="button" class="seg-btn active" data-status-filter="Semua" aria-pressed="true">Semua</button>
+            <button type="button" class="seg-btn" data-status-filter="Pending" aria-pressed="false">Menunggu</button>
+            <button type="button" class="seg-btn" data-status-filter="Confirmed" aria-pressed="false">Disetujui</button>
+            <button type="button" class="seg-btn" data-status-filter="Completed" aria-pressed="false">Selesai</button>
+            <button type="button" class="seg-btn" data-status-filter="Cancelled" aria-pressed="false">Dibatalkan</button>
+          </div>
+        </search>
+
+        <!-- Panel Garis Waktu Harian (07:00 - 21:00) -->
+        <div id="timeline-panel" class="timeline-card">
+          <div class="timeline-header">
+            <div>
+              <h2 class="timeline-title">
+                Garis Waktu Pemakaian Ruang &middot; <span id="timeline-date-label" class="mono-num timeline-date-sub"></span>
+              </h2>
+              <p class="timeline-legend">
+                Biru = Disetujui &middot; Kuning = Menunggu Persetujuan &middot; Abu-abu = Selesai. Klik blok jam untuk mengubah jadwal.
+              </p>
+            </div>
+          </div>
+          <div class="timeline-scroll" tabindex="0" role="region" aria-label="Garis waktu pemakaian ruangan">
+            <div id="timeline-grid-inner" class="timeline-inner"></div>
+          </div>
+        </div>
+
+        <!-- Daftar Tabel (Desktop/Tablet) & Kartu Bertumpuk (Ponsel) -->
+        <div id="schedule-list-container" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <!-- Footer Non-Teknis Layanan Kampus -->
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>RuangKu &middot; Layanan Peminjaman Ruang Rapat &amp; Studio Kampus</span>
+        <span class="mono-num">Jam Layanan Ruangan: 07.00 - 21.00 WIB</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- MODAL 1: Detail Ruangan & Jadwal Aktif -->
+  <dialog id="room-detail-dialog" aria-labelledby="room-detail-title" closedby="any">
+    <div class="dialog-head">
+      <div>
+        <h1 id="room-detail-title" class="dialog-title">Detail Ruangan</h1>
+        <p id="room-detail-meta" class="dialog-subtitle"></p>
+      </div>
+      <button type="button" class="btn-icon-close" data-close-dialog="room-detail-dialog" aria-label="Tutup jendela detail ruangan">
+        <svg class="icon-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
     </div>
-    <div id="edit-conflict-banner" class="alert-banner" role="alert" hidden></div>
-    <form id="edit-form" novalidate>
-      <input type="hidden" id="edit-id" name="id">
-      <div class="field">
-        <label for="edit-room-id">Ruang Rapat / Studio <span aria-hidden="true">*</span></label>
-        <select id="edit-room-id" name="room_id" required autofocus></select>
+    <div class="dialog-body">
+      <div class="detail-block">
+        <span class="detail-label">Perlengkapan &amp; Fasilitas</span>
+        <p id="room-detail-facilities" class="detail-text"></p>
       </div>
-      <div class="form-row-2">
-        <div class="field">
-          <label for="edit-booker-name">Nama Pemesan <span aria-hidden="true">*</span></label>
-          <input type="text" id="edit-booker-name" name="booker_name" required minlength="2">
+      <div class="detail-block">
+        <div class="detail-row-head">
+          <span class="detail-label">Jadwal Pemakaian Aktif</span>
+          <span id="room-detail-count" class="mono-num detail-count">0 jadwal</span>
         </div>
-        <div class="field">
-          <label for="edit-booker-unit">NIM / Unit <span aria-hidden="true">*</span></label>
-          <input type="text" id="edit-booker-unit" name="booker_unit" required minlength="2">
+        <div id="room-detail-upcoming"></div>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-outline" data-close-dialog="room-detail-dialog">Tutup</button>
+      <button type="button" id="room-detail-book-btn" class="btn btn-cobalt">Pesan Ruangan Ini</button>
+    </div>
+  </dialog>
+
+  <!-- MODAL 2: Buat / Ubah Jadwal Reservasi -->
+  <dialog id="reservation-dialog" aria-labelledby="reservation-dialog-title" closedby="any">
+    <form id="reservation-form" novalidate>
+      <input type="hidden" id="res-edit-id" value="">
+      <div class="dialog-head">
+        <h1 id="reservation-dialog-title" class="dialog-title">Buat Reservasi Ruang</h1>
+        <button type="button" class="btn-icon-close" data-close-dialog="reservation-dialog" aria-label="Tutup formulir peminjaman">
+          <svg class="icon-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="dialog-body">
+        <!-- Peringatan Jadwal Terisi (Bebas istilah teknis) -->
+        <div id="res-conflict-box" class="conflict-alert" role="alert" hidden>
+          <p class="conflict-title">Jadwal Tidak Tersedia</p>
+          <p id="res-conflict-msg" class="conflict-desc"></p>
+          <div class="conflict-actions">
+            <button type="button" id="btn-focus-time" class="btn btn-conflict-adjust">Sesuaikan Jam</button>
+          </div>
+        </div>
+
+        <div id="res-general-alert" class="warn-alert" role="alert" hidden></div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="res-room">Ruangan / Studio <span aria-hidden="true">*</span></label>
+            <select id="res-room" name="room_id" class="control-input" required data-error="err-res-room"></select>
+            <div id="err-res-room" class="field-error">Pilih ruangan yang ingin dipinjam.</div>
+          </div>
+
+          <div class="form-field">
+            <label for="res-borrower">Nama Peminjam <span aria-hidden="true">*</span></label>
+            <input
+              type="text"
+              id="res-borrower"
+              name="booker_name"
+              class="control-input"
+              required
+              minlength="2"
+              maxlength="80"
+              autocomplete="name"
+              placeholder="Nama lengkap penanggung jawab"
+              data-error="err-res-borrower"
+            >
+            <div id="err-res-borrower" class="field-error">Masukkan nama lengkap minimal 2 huruf.</div>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="res-org">Organisasi / Unit / Kelas <span aria-hidden="true">*</span></label>
+            <input
+              type="text"
+              id="res-org"
+              name="booker_unit"
+              class="control-input"
+              required
+              minlength="2"
+              maxlength="60"
+              autocomplete="organization"
+              placeholder="Nama himpunan, UKM, atau unit"
+              data-error="err-res-org"
+            >
+            <div id="err-res-org" class="field-error">Masukkan nama organisasi, kelas, atau unit.</div>
+          </div>
+
+          <div class="form-field">
+            <label for="res-purpose">Keperluan Kegiatan <span aria-hidden="true">*</span></label>
+            <input
+              type="text"
+              id="res-purpose"
+              name="purpose"
+              class="control-input"
+              required
+              minlength="3"
+              maxlength="120"
+              placeholder="Contoh: Rapat evaluasi kegiatan"
+              data-error="err-res-purpose"
+            >
+            <div id="err-res-purpose" class="field-error">Jelaskan keperluan kegiatan minimal 3 huruf.</div>
+          </div>
+        </div>
+
+        <fieldset class="time-fieldset">
+          <legend>Waktu Peminjaman</legend>
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label for="res-date">Tanggal <span aria-hidden="true">*</span></label>
+              <input type="date" id="res-date" name="date" class="control-input mono-num" required data-error="err-res-date">
+              <div id="err-res-date" class="field-error">Pilih tanggal peminjaman.</div>
+            </div>
+            <div class="form-field">
+              <label for="res-start">Jam Mulai <span aria-hidden="true">*</span></label>
+              <input type="time" id="res-start" name="start_time" class="control-input mono-num" required data-error="err-res-start">
+              <div id="err-res-start" class="field-error">Isi jam mulai.</div>
+            </div>
+            <div class="form-field">
+              <label for="res-end">Jam Selesai <span aria-hidden="true">*</span></label>
+              <input type="time" id="res-end" name="end_time" class="control-input mono-num" required data-error="err-res-end">
+              <div id="err-res-end" class="field-error">Jam selesai harus setelah jam mulai.</div>
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="form-field">
+          <label for="res-notes">Catatan Tambahan (Opsional)</label>
+          <textarea
+            id="res-notes"
+            name="notes"
+            rows="2"
+            maxlength="250"
+            class="control-input"
+            placeholder="Kebutuhan susunan kursi atau perlengkapan tambahan"
+          ></textarea>
         </div>
       </div>
-      <div class="field">
-        <label for="edit-purpose">Keperluan <span aria-hidden="true">*</span></label>
-        <input type="text" id="edit-purpose" name="purpose" required minlength="3">
-      </div>
-      <div class="form-row-3">
-        <div class="field">
-          <label for="edit-date">Tanggal <span aria-hidden="true">*</span></label>
-          <input type="date" id="edit-date" name="date" required>
-        </div>
-        <div class="field">
-          <label for="edit-start-time">Mulai <span aria-hidden="true">*</span></label>
-          <input type="time" id="edit-start-time" name="start_time" required>
-        </div>
-        <div class="field">
-          <label for="edit-end-time">Selesai <span aria-hidden="true">*</span></label>
-          <input type="time" id="edit-end-time" name="end_time" required>
-        </div>
-      </div>
-      <div class="dialog-actions">
-        <button type="button" id="edit-cancel-btn" class="btn btn-secondary" command="close" commandfor="edit-dialog">Batal</button>
-        <button type="submit" id="edit-save-btn" class="btn btn-accent">Simpan Perubahan</button>
+
+      <div class="dialog-foot">
+        <button type="button" class="btn btn-outline" data-close-dialog="reservation-dialog">Batal</button>
+        <button type="submit" id="btn-save-reservation" class="btn btn-cobalt">Simpan Reservasi</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Modal Konfirmasi Hapus (Native <dialog>, autofocus di tombol aman) -->
-  <dialog id="delete-dialog" aria-labelledby="delete-dialog-title" closedby="any">
-    <h1 id="delete-dialog-title">Konfirmasi Penghapusan</h1>
-    <p id="delete-dialog-desc" class="dialog-body-text">Data reservasi yang dihapus akan hilang permanen dari basis data volume.</p>
-    <form method="dialog" class="dialog-actions">
-      <button value="cancel" class="btn btn-secondary" autofocus>Batal</button>
-      <button value="confirm" class="btn btn-danger">Hapus Permanen</button>
+  <!-- MODAL 3: Tambah Ruangan Baru -->
+  <dialog id="add-room-dialog" aria-labelledby="add-room-title" closedby="any">
+    <form id="add-room-form" novalidate>
+      <div class="dialog-head">
+        <h1 id="add-room-title" class="dialog-title">Tambah Ruangan Baru</h1>
+        <button type="button" class="btn-icon-close" data-close-dialog="add-room-dialog" aria-label="Tutup formulir tambah ruangan">
+          <svg class="icon-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="dialog-body">
+        <div id="add-room-alert" class="warn-alert" role="alert" hidden></div>
+
+        <div class="form-field">
+          <label for="new-room-name">Nama Ruangan / Studio <span aria-hidden="true">*</span></label>
+          <input
+            type="text"
+            id="new-room-name"
+            class="control-input"
+            required
+            minlength="3"
+            maxlength="80"
+            placeholder="Contoh: Ruang Diskusi Cendekia"
+            data-error="err-new-room-name"
+          >
+          <div id="err-new-room-name" class="field-error">Nama ruangan wajib diisi (minimal 3 huruf).</div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="form-field">
+            <label for="new-room-type">Kategori <span aria-hidden="true">*</span></label>
+            <select id="new-room-type" class="control-input" required>
+              <option value="Ruang Rapat">Ruang Rapat</option>
+              <option value="Studio">Studio</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="new-room-cap">Kapasitas Kursi <span aria-hidden="true">*</span></label>
+            <input
+              type="number"
+              id="new-room-cap"
+              class="control-input mono-num"
+              min="1"
+              max="300"
+              value="12"
+              required
+              data-error="err-new-room-cap"
+            >
+            <div id="err-new-room-cap" class="field-error">Isi kapasitas minimal 1 kursi.</div>
+          </div>
+
+          <div class="form-field">
+            <label for="new-room-status">Kondisi Awal</label>
+            <select id="new-room-status" class="control-input">
+              <option value="Available">Tersedia</option>
+              <option value="Maintenance">Dalam Perawatan</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="new-room-loc">Lokasi Gedung &amp; Lantai <span aria-hidden="true">*</span></label>
+          <input
+            type="text"
+            id="new-room-loc"
+            class="control-input"
+            required
+            minlength="3"
+            maxlength="80"
+            placeholder="Contoh: Gedung C Lt. 2"
+            data-error="err-new-room-loc"
+          >
+          <div id="err-new-room-loc" class="field-error">Lokasi ruangan wajib diisi.</div>
+        </div>
+
+        <div class="form-field">
+          <label for="new-room-fac">Fasilitas Utama <span aria-hidden="true">*</span></label>
+          <input
+            type="text"
+            id="new-room-fac"
+            class="control-input"
+            required
+            minlength="3"
+            maxlength="160"
+            placeholder="Contoh: Layar Proyektor, Papan Tulis, Pendingin Ruangan"
+            data-error="err-new-room-fac"
+          >
+          <div id="err-new-room-fac" class="field-error">Tuliskan fasilitas utama ruangan.</div>
+        </div>
+      </div>
+
+      <div class="dialog-foot">
+        <button type="button" class="btn btn-outline" data-close-dialog="add-room-dialog">Batal</button>
+        <button type="submit" id="btn-save-room" class="btn btn-cobalt">Simpan Ruangan</button>
+      </div>
     </form>
   </dialog>
 
-  <!-- Region Notifikasi Toast (popover="manual") -->
-  <div id="toast-region" class="toast-region" role="region" aria-label="Notifikasi"></div>
-  <p class="visually-hidden">Pengumuman status sistem</p>
+  <!-- MODAL 4: Konfirmasi Pembatalan / Penghapusan Jadwal -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title" closedby="any">
+    <div class="dialog-head">
+      <h1 id="confirm-dialog-title" class="dialog-title">Konfirmasi Tindakan</h1>
+    </div>
+    <div class="dialog-body">
+      <p id="confirm-dialog-desc" class="confirm-text"></p>
+      <p id="confirm-dialog-hint" class="confirm-subhint"></p>
+    </div>
+    <form method="dialog" class="dialog-foot">
+      <button value="cancel" class="btn btn-outline" autofocus>Kembali</button>
+      <button value="confirm" id="confirm-dialog-ok" class="btn btn-danger">Ya, Lanjutkan</button>
+    </form>
+  </dialog>
+
+  <!-- Area Notifikasi Ringkas -->
+  <div id="toast-region" class="toast-region" role="region" aria-label="Pemberitahuan"></div>
+  <p class="visually-hidden">Pemberitahuan layar</p>
   <div id="aria-live-announcer" class="visually-hidden" aria-live="polite"></div>
-
-  <footer class="footer">
-    <div class="container footer-inner">
-      <p>Tugas Besar UAS Cloud Computing &amp; Containerization &bull; Topik 3: Reservasi Ruang Rapat &amp; Studio</p>
-      <p class="mono-text">Nginx Round Robin (:8080) &bull; Flask + Gunicorn &bull; Volume: room-reservation-data</p>
-    </div>
-  </footer>
 
   <script src="app.js" defer></script>
 </body>

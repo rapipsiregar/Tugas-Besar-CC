@@ -1,47 +1,127 @@
 (() => {
   "use strict";
 
+  const HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
+  const DAY_START_MIN = 7 * 60;
+  const DAY_END_MIN = 21 * 60;
+  const DAY_SPAN_MIN = DAY_END_MIN - DAY_START_MIN;
+
+  const STATUS_LABELS = {
+    Pending: "Menunggu",
+    Confirmed: "Disetujui",
+    Completed: "Selesai",
+    Cancelled: "Dibatalkan",
+  };
+
+  const ROOM_STATUS_LABELS = {
+    Available: "Tersedia",
+    Maintenance: "Dalam Perawatan",
+  };
+
   const state = {
+    activeTab: "katalog",
     rooms: [],
     reservations: [],
-    selectedRoomFilter: "",
-    selectedRoomId: null,
-    pendingDeleteId: null,
+    loadError: null,
+    // Filter Katalog
+    roomTypeFilter: "Semua",
+    roomStatusFilter: "Semua",
+    roomSearch: "",
+    // Filter Jadwal
+    scheduleViewMode: "timeline",
+    resRoomFilter: "all",
+    resStatusFilter: "Semua",
+    resDateFilter: "",
+    resSearch: "",
+    // Konteks Dialog
+    detailRoom: null,
+    confirmContext: null,
     queuedToasts: [],
-    roomsError: null,
-    reservationsError: null,
   };
 
   const els = {
     htmlRoot: document.documentElement,
-    lastContainerId: document.getElementById("last-container-id"),
-    btnLbTest: document.getElementById("btn-lb-test"),
+    brandLink: document.getElementById("brand-link"),
     btnThemeToggle: document.getElementById("btn-theme-toggle"),
-    lbPingResults: document.getElementById("lb-ping-results"),
-    roomsGrid: document.getElementById("rooms-grid"),
-    roomSelect: document.getElementById("room_id"),
-    filterRoomSelect: document.getElementById("filter-room"),
-    editRoomSelect: document.getElementById("edit-room-id"),
-    bookingForm: document.getElementById("booking-form"),
-    bookingConflictBanner: document.getElementById("booking-conflict-banner"),
-    btnSubmitBooking: document.getElementById("btn-submit-booking"),
-    filterForm: document.getElementById("filter-form"),
-    btnClearFilter: document.getElementById("btn-clear-filter"),
-    btnRefresh: document.getElementById("btn-refresh"),
-    reservationsTbody: document.getElementById("reservations-tbody"),
-    reservationsCount: document.getElementById("reservations-count"),
-    editDialog: document.getElementById("edit-dialog"),
-    editForm: document.getElementById("edit-form"),
-    editConflictBanner: document.getElementById("edit-conflict-banner"),
-    editSaveBtn: document.getElementById("edit-save-btn"),
-    deleteDialog: document.getElementById("delete-dialog"),
-    deleteDialogDesc: document.getElementById("delete-dialog-desc"),
+    btnOpenBookingTop: document.getElementById("btn-open-booking-top"),
+    btnRefreshData: document.getElementById("btn-refresh-data"),
+    statAvailableRooms: document.getElementById("stat-available-rooms"),
+    statActiveBookings: document.getElementById("stat-active-bookings"),
+    statPendingBookings: document.getElementById("stat-pending-bookings"),
+    viewKatalog: document.getElementById("view-katalog"),
+    viewJadwal: document.getElementById("view-jadwal"),
+    // Katalog
+    btnOpenAddRoom: document.getElementById("btn-open-add-room"),
+    roomStatusFilter: document.getElementById("room-status-filter"),
+    roomSearchInput: document.getElementById("room-search-input"),
+    roomsContainer: document.getElementById("rooms-container"),
+    // Jadwal
+    resSearchInput: document.getElementById("res-search-input"),
+    resRoomFilter: document.getElementById("res-room-filter"),
+    resDateFilter: document.getElementById("res-date-filter"),
+    btnResetScheduleFilter: document.getElementById("btn-reset-schedule-filter"),
+    timelinePanel: document.getElementById("timeline-panel"),
+    timelineDateLabel: document.getElementById("timeline-date-label"),
+    timelineGridInner: document.getElementById("timeline-grid-inner"),
+    scheduleListContainer: document.getElementById("schedule-list-container"),
+    // Dialog Detail Ruang
+    roomDetailDialog: document.getElementById("room-detail-dialog"),
+    roomDetailTitle: document.getElementById("room-detail-title"),
+    roomDetailMeta: document.getElementById("room-detail-meta"),
+    roomDetailFacilities: document.getElementById("room-detail-facilities"),
+    roomDetailCount: document.getElementById("room-detail-count"),
+    roomDetailUpcoming: document.getElementById("room-detail-upcoming"),
+    roomDetailBookBtn: document.getElementById("room-detail-book-btn"),
+    // Dialog Reservasi
+    reservationDialog: document.getElementById("reservation-dialog"),
+    reservationDialogTitle: document.getElementById("reservation-dialog-title"),
+    reservationForm: document.getElementById("reservation-form"),
+    resEditId: document.getElementById("res-edit-id"),
+    resRoom: document.getElementById("res-room"),
+    resBorrower: document.getElementById("res-borrower"),
+    resOrg: document.getElementById("res-org"),
+    resPurpose: document.getElementById("res-purpose"),
+    resDate: document.getElementById("res-date"),
+    resStart: document.getElementById("res-start"),
+    resEnd: document.getElementById("res-end"),
+    resNotes: document.getElementById("res-notes"),
+    resConflictBox: document.getElementById("res-conflict-box"),
+    resConflictMsg: document.getElementById("res-conflict-msg"),
+    resGeneralAlert: document.getElementById("res-general-alert"),
+    btnFocusTime: document.getElementById("btn-focus-time"),
+    btnSaveReservation: document.getElementById("btn-save-reservation"),
+    // Dialog Tambah Ruang
+    addRoomDialog: document.getElementById("add-room-dialog"),
+    addRoomForm: document.getElementById("add-room-form"),
+    addRoomAlert: document.getElementById("add-room-alert"),
+    btnSaveRoom: document.getElementById("btn-save-room"),
+    // Dialog Konfirmasi
+    confirmDialog: document.getElementById("confirm-dialog"),
+    confirmDialogTitle: document.getElementById("confirm-dialog-title"),
+    confirmDialogDesc: document.getElementById("confirm-dialog-desc"),
+    confirmDialogHint: document.getElementById("confirm-dialog-hint"),
+    confirmDialogOk: document.getElementById("confirm-dialog-ok"),
+    // Toast & Live Region
     toastRegion: document.getElementById("toast-region"),
     announcer: document.getElementById("aria-live-announcer"),
   };
 
+  const todayIso = () => new Date().toISOString().slice(0, 10);
+
+  const escapeHtml = (str) =>
+    String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  const timeToMinutes = (hhmm) => {
+    const [h, m] = String(hhmm || "00:00").split(":").map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
+
   /* ---------------------------------------------------------------
-   * Theme Toggle (Mode Terang / Mode Gelap)
+   * Mode Terang / Mode Gelap
    * --------------------------------------------------------------- */
   const applyTheme = (theme) => {
     const next = theme === "dark" ? "dark" : "light";
@@ -75,13 +155,6 @@
     import("https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js").catch(() => {});
   }
 
-  if (!("commandForElement" in HTMLButtonElement.prototype)) {
-    const cancelEditBtn = document.getElementById("edit-cancel-btn");
-    if (cancelEditBtn) {
-      cancelEditBtn.addEventListener("click", () => els.editDialog.close());
-    }
-  }
-
   if (!("closedBy" in HTMLDialogElement.prototype)) {
     const isOutside = (e, dialog) => {
       const r = dialog.getBoundingClientRect();
@@ -98,116 +171,113 @@
     }
   }
 
+  document.querySelectorAll("[data-close-dialog]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = document.getElementById(btn.dataset.closeDialog);
+      if (target && target.open) target.close();
+    });
+  });
+
   /* ---------------------------------------------------------------
-   * Accessible Form Validation & ARIA Sync (validate-input-after-interaction)
+   * Validasi Formulir & Sinkronisasi ARIA (:user-invalid)
    * --------------------------------------------------------------- */
+  const supportsUserInvalid = CSS.supports("selector(:user-invalid)");
+  const dirtyMap = new WeakMap();
+
   const linkError = (el, shown) => {
-    const errorId = el.dataset?.error;
-    if (!errorId) return;
+    const errId = el.dataset?.error;
+    if (!errId) return;
     const ids = (el.getAttribute("aria-describedby") || "")
       .split(/\s+/)
-      .filter((id) => id && id !== errorId);
-    if (shown) ids.push(errorId);
+      .filter((id) => id && id !== errId);
+    if (shown) ids.push(errId);
     if (ids.length) el.setAttribute("aria-describedby", ids.join(" "));
     else el.removeAttribute("aria-describedby");
   };
 
-  const supportsUserInvalid = CSS.supports("selector(:user-invalid)");
-  const dirtyState = new WeakMap();
-
   const syncControlAria = (el) => {
     if (!el.matches?.("input, select, textarea")) return;
-    const tracked = dirtyState.get(el);
+    const st = dirtyMap.get(el);
     const invalid = supportsUserInvalid
-      ? el.matches(":user-invalid") || Boolean(tracked?.forcedInvalid && !el.validity.valid)
-      : Boolean(tracked?.hasInteracted && tracked?.hasBlurred && !el.validity.valid);
-    if (!supportsUserInvalid && tracked?.hasBlurred) {
+      ? el.matches(":user-invalid") || Boolean(st?.forced && !el.validity.valid)
+      : Boolean(st?.interacted && st?.blurred && !el.validity.valid);
+    if (!supportsUserInvalid && st?.blurred) {
       el.classList.toggle("user-invalid-fallback", !el.validity.valid);
-      el.classList.toggle("user-valid-fallback", el.validity.valid);
-    } else if (tracked?.forcedInvalid) {
+    } else if (st?.forced) {
       el.classList.toggle("user-invalid-fallback", !el.validity.valid);
     }
     el.setAttribute("aria-invalid", invalid ? "true" : "false");
     linkError(el, invalid);
   };
 
-  const initFormAriaSync = (form) => {
-    form.querySelectorAll("input, select, textarea").forEach((el) => {
-      el.setAttribute("aria-invalid", "false");
-    });
-
-    form.addEventListener(
-      "blur",
-      (e) => {
-        const st = dirtyState.get(e.target) || { hasInteracted: false, hasBlurred: false };
-        st.hasBlurred = true;
-        dirtyState.set(e.target, st);
-        syncControlAria(e.target);
-      },
-      true
-    );
-
-    form.addEventListener("input", (e) => {
-      const st = dirtyState.get(e.target) || { hasInteracted: false, hasBlurred: false };
-      st.hasInteracted = true;
-      st.forcedInvalid = false;
-      dirtyState.set(e.target, st);
-      if (e.target.id === "end_time" || e.target.id === "start_time") {
-        validateTimePair(
-          document.getElementById("start_time"),
-          document.getElementById("end_time")
-        );
-      }
-      syncControlAria(e.target);
-    });
-
-    form.addEventListener(
-      "change",
-      (e) => {
-        const st = dirtyState.get(e.target) || { hasInteracted: true, hasBlurred: true };
-        st.hasInteracted = true;
-        st.hasBlurred = true;
-        st.forcedInvalid = false;
-        dirtyState.set(e.target, st);
-        syncControlAria(e.target);
-      },
-      true
-    );
-
-    form.addEventListener(
-      "invalid",
-      (e) => {
-        dirtyState.set(e.target, { hasInteracted: true, hasBlurred: true, forcedInvalid: true });
-        syncControlAria(e.target);
-      },
-      true
-    );
-
-    form.addEventListener("reset", () => {
-      setTimeout(() => {
-        els.bookingConflictBanner.hidden = true;
-        form.querySelectorAll("input, select, textarea").forEach((el) => {
-          dirtyState.delete(el);
-          el.classList.remove("user-invalid-fallback", "user-valid-fallback");
-          el.setCustomValidity("");
-          el.setAttribute("aria-invalid", "false");
-          linkError(el, false);
-        });
-      });
-    });
-  };
-
-  const validateTimePair = (startInput, endInput) => {
-    if (!startInput || !endInput) return;
-    if (startInput.value && endInput.value && endInput.value <= startInput.value) {
-      endInput.setCustomValidity("Jam selesai harus lebih besar dari jam mulai.");
+  const validateTimeRange = () => {
+    if (els.resStart.value && els.resEnd.value && els.resEnd.value <= els.resStart.value) {
+      els.resEnd.setCustomValidity("Jam selesai harus setelah jam mulai.");
     } else {
-      endInput.setCustomValidity("");
+      els.resEnd.setCustomValidity("");
     }
   };
 
+  const resetFormAria = (form) => {
+    form.querySelectorAll("input, select, textarea").forEach((el) => {
+      dirtyMap.delete(el);
+      el.classList.remove("user-invalid-fallback", "input-conflict-ring");
+      el.setCustomValidity("");
+      el.setAttribute("aria-invalid", "false");
+      linkError(el, false);
+    });
+  };
+
+  const bindFormValidation = (form) => {
+    resetFormAria(form);
+    form.addEventListener(
+      "blur",
+      (e) => {
+        const st = dirtyMap.get(e.target) || { interacted: false, blurred: false };
+        st.blurred = true;
+        dirtyMap.set(e.target, st);
+        syncControlAria(e.target);
+      },
+      true
+    );
+    form.addEventListener("input", (e) => {
+      const st = dirtyMap.get(e.target) || { interacted: false, blurred: false };
+      st.interacted = true;
+      st.forced = false;
+      dirtyMap.set(e.target, st);
+      if (e.target === els.resStart || e.target === els.resEnd) {
+        els.resStart.classList.remove("input-conflict-ring");
+        els.resEnd.classList.remove("input-conflict-ring");
+        els.resConflictBox.hidden = true;
+        validateTimeRange();
+      }
+      syncControlAria(e.target);
+    });
+    form.addEventListener(
+      "change",
+      (e) => {
+        dirtyMap.set(e.target, { interacted: true, blurred: true, forced: false });
+        if (e.target === els.resRoom || e.target === els.resDate) {
+          els.resConflictBox.hidden = true;
+          els.resStart.classList.remove("input-conflict-ring");
+          els.resEnd.classList.remove("input-conflict-ring");
+        }
+        syncControlAria(e.target);
+      },
+      true
+    );
+    form.addEventListener(
+      "invalid",
+      (e) => {
+        dirtyMap.set(e.target, { interacted: true, blurred: true, forced: true });
+        syncControlAria(e.target);
+      },
+      true
+    );
+  };
+
   /* ---------------------------------------------------------------
-   * Persistent Toast Notifications (popover="manual")
+   * Notifikasi Ringkas (Popover Manual di Kanan Bawah)
    * --------------------------------------------------------------- */
   const announce = (text) => {
     if (typeof document.ariaNotify === "function") {
@@ -227,7 +297,7 @@
     const openToasts = [...els.toastRegion.querySelectorAll(".toast")];
     for (const t of openToasts.reverse()) {
       t.style.setProperty("--toast-bottom", `${offset}px`);
-      offset += (t.offsetHeight || 64) + 10;
+      offset += (t.offsetHeight || 60) + 10;
     }
   };
 
@@ -237,21 +307,18 @@
       return;
     }
 
-    const prefix = type === "success" ? "[Berhasil] " : type === "error" ? "[Gagal] " : "[Info] ";
-    const fullText = `${prefix}${message}`;
-
     const toast = document.createElement("div");
     toast.className = `toast toast-${type}`;
     toast.setAttribute("popover", "manual");
 
     const textSpan = document.createElement("span");
-    textSpan.textContent = fullText;
+    textSpan.textContent = message;
 
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "toast-close";
     closeBtn.textContent = "Tutup";
-    closeBtn.setAttribute("aria-label", "Tutup notifikasi");
+    closeBtn.setAttribute("aria-label", "Tutup pemberitahuan");
 
     toast.append(textSpan, closeBtn);
     els.toastRegion.append(toast);
@@ -273,12 +340,12 @@
     }
 
     restackToasts();
-    announce(fullText);
+    announce(message);
 
-    let timer = setTimeout(dismiss, 5500);
+    let timer = setTimeout(dismiss, 5000);
     toast.addEventListener("focusin", () => clearTimeout(timer));
     toast.addEventListener("focusout", () => {
-      timer = setTimeout(dismiss, 3500);
+      timer = setTimeout(dismiss, 3200);
     });
   };
 
@@ -289,9 +356,29 @@
     }
   };
 
+  for (const dlg of [els.roomDetailDialog, els.reservationDialog, els.addRoomDialog, els.confirmDialog]) {
+    dlg.addEventListener("close", () => {
+      flushQueuedToasts();
+    });
+  }
+
   /* ---------------------------------------------------------------
-   * API Fetch Helper + Container ID Telemetry
+   * Pemanggilan Layanan Data & Pemetaan Bahasa Manusiawi
    * --------------------------------------------------------------- */
+  const humanizeError = (status, data, fallbackMsg) => {
+    const raw = String(data?.error || "");
+    if (!raw) return fallbackMsg;
+    if (status === 409 && data?.conflict) {
+      const c = data.conflict;
+      return `Jadwal tersebut sudah terisi pukul ${c.start_time} - ${c.end_time} oleh ${c.booker_name} (${c.purpose}). Silakan pilih jam atau ruangan lain.`;
+    }
+    if (raw.includes("end_time")) return "Jam selesai harus lebih besar dari jam mulai.";
+    if (raw.includes("Maintenance")) return "Ruangan ini sedang dalam masa perawatan sehingga belum dapat dipesan.";
+    if (raw.includes("sudah terdaftar")) return "Nama ruangan tersebut sudah terdaftar di katalog.";
+    if (raw.includes("tidak ditemukan")) return "Data ruangan atau jadwal yang dimaksud tidak ditemukan.";
+    return fallbackMsg;
+  };
+
   const apiFetch = async (url, options = {}) => {
     try {
       const resp = await fetch(url, {
@@ -302,484 +389,885 @@
         ...options,
       });
       const data = await resp.json().catch(() => ({}));
-      const handledBy = resp.headers.get("X-Handled-By") || data.container_id || "unknown";
-      els.lastContainerId.textContent = handledBy;
-      return { ok: resp.ok, status: resp.status, data, handledBy, networkError: false };
-    } catch (err) {
-      els.lastContainerId.textContent = "offline";
+      return { ok: resp.ok, status: resp.status, data };
+    } catch (_) {
       return {
         ok: false,
         status: 0,
-        data: { error: "Koneksi ke server gagal. Pastikan layanan Nginx dan Backend sedang berjalan." },
-        handledBy: "offline",
-        networkError: true,
+        data: { error: "Tidak dapat memuat data saat ini. Silakan coba kembali beberapa saat lagi." },
       };
     }
   };
 
   /* ---------------------------------------------------------------
-   * Render Rooms & Select Options (Empty & Error States)
+   * Navigasi Tab (Katalog Ruang <-> Jadwal & Reservasi)
    * --------------------------------------------------------------- */
-  const renderRoomSelects = () => {
-    const selects = [
-      { el: els.roomSelect, placeholder: "Pilih ruang rapat atau studio" },
-      { el: els.filterRoomSelect, placeholder: "Semua Ruangan" },
-      { el: els.editRoomSelect, placeholder: "Pilih ruangan" },
-    ];
+  const switchTab = (tabName) => {
+    state.activeTab = tabName === "jadwal" ? "jadwal" : "katalog";
+    const isKatalog = state.activeTab === "katalog";
+    els.viewKatalog.hidden = !isKatalog;
+    els.viewJadwal.hidden = isKatalog;
 
-    for (const { el, placeholder } of selects) {
-      const current = el.value;
-      el.replaceChildren();
-      const defaultOpt = document.createElement("option");
-      defaultOpt.value = "";
-      defaultOpt.textContent = placeholder;
-      el.append(defaultOpt);
+    document.querySelectorAll(".nav-tab").forEach((btn) => {
+      const active = btn.dataset.tab === state.activeTab;
+      btn.classList.toggle("active", active);
+      if (active) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
+    });
+  };
 
-      for (const room of state.rooms) {
-        const opt = document.createElement("option");
-        opt.value = String(room.id);
-        opt.textContent = `${room.name} (${room.room_type}, Kap. ${room.capacity})`;
-        el.append(opt);
-      }
-      if (current) el.value = current;
+  document.querySelectorAll(".nav-tab").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  els.brandLink.addEventListener("click", (e) => {
+    e.preventDefault();
+    switchTab("katalog");
+  });
+
+  /* ---------------------------------------------------------------
+   * Render Ringkasan, Pilihan Ruangan, Katalog, Timeline & Tabel
+   * --------------------------------------------------------------- */
+  const renderSummaryStrip = () => {
+    const availableRooms = state.rooms.filter((r) => r.status === "Available").length;
+    const activeBookings = state.reservations.filter(
+      (r) => r.status === "Pending" || r.status === "Confirmed"
+    ).length;
+    const pendingBookings = state.reservations.filter((r) => r.status === "Pending").length;
+
+    els.statAvailableRooms.textContent = `${availableRooms} ruang`;
+    els.statActiveBookings.textContent = `${activeBookings} jadwal`;
+    els.statPendingBookings.textContent = `${pendingBookings} pengajuan`;
+  };
+
+  const renderRoomFilterSelect = () => {
+    const prev = els.resRoomFilter.value;
+    els.resRoomFilter.replaceChildren();
+    const allOpt = document.createElement("option");
+    allOpt.value = "all";
+    allOpt.textContent = "Semua Ruangan";
+    els.resRoomFilter.append(allOpt);
+
+    for (const room of state.rooms) {
+      const opt = document.createElement("option");
+      opt.value = String(room.id);
+      opt.textContent = room.name;
+      els.resRoomFilter.append(opt);
+    }
+    if (prev && [...els.resRoomFilter.options].some((o) => o.value === prev)) {
+      els.resRoomFilter.value = prev;
     }
   };
 
-  const renderRoomsGrid = () => {
-    els.roomsGrid.replaceChildren();
+  const populateBookingRoomSelect = (selectedRoomId) => {
+    els.resRoom.replaceChildren();
+    for (const room of state.rooms) {
+      if (room.status !== "Available" && room.id !== selectedRoomId) continue;
+      const opt = document.createElement("option");
+      opt.value = String(room.id);
+      opt.textContent = `${room.name} (${room.capacity} kursi)`;
+      els.resRoom.append(opt);
+    }
+    if (selectedRoomId) {
+      els.resRoom.value = String(selectedRoomId);
+    }
+  };
 
-    if (state.roomsError) {
-      const errBox = document.createElement("div");
-      errBox.className = "state-box";
-      errBox.textContent = `${state.roomsError} Klik tombol "Muat Ulang" pada bagian daftar jadwal untuk mencoba lagi.`;
-      els.roomsGrid.append(errBox);
+  const getActiveCountsByRoom = () => {
+    const counts = {};
+    for (const res of state.reservations) {
+      if (res.status === "Pending" || res.status === "Confirmed") {
+        counts[res.room_id] = (counts[res.room_id] || 0) + 1;
+      }
+    }
+    return counts;
+  };
+
+  const renderCatalog = () => {
+    els.roomsContainer.replaceChildren();
+
+    if (state.loadError && state.rooms.length === 0) {
+      const box = document.createElement("div");
+      box.className = "empty-card";
+      box.innerHTML = `
+        <p class="empty-title">Data katalog belum dapat ditampilkan</p>
+        <p class="empty-desc">${escapeHtml(state.loadError)}</p>
+      `;
+      els.roomsContainer.append(box);
       return;
     }
 
-    const filtered = state.selectedRoomFilter
-      ? state.rooms.filter((r) => r.room_type === state.selectedRoomFilter)
-      : state.rooms;
+    const q = state.roomSearch.trim().toLowerCase();
+    const filtered = state.rooms.filter((room) => {
+      const matchType = state.roomTypeFilter === "Semua" || room.room_type === state.roomTypeFilter;
+      const matchStatus = state.roomStatusFilter === "Semua" || room.status === state.roomStatusFilter;
+      const matchQuery =
+        !q ||
+        room.name.toLowerCase().includes(q) ||
+        room.location.toLowerCase().includes(q) ||
+        room.facilities.toLowerCase().includes(q);
+      return matchType && matchStatus && matchQuery;
+    });
 
     if (filtered.length === 0) {
-      const emptyBox = document.createElement("p");
-      emptyBox.className = "state-box";
-      emptyBox.textContent = state.selectedRoomFilter
-        ? `Tidak ada ruangan bertipe "${state.selectedRoomFilter}". Klik filter "Semua" untuk menampilkan seluruh ruang.`
-        : "Belum ada ruangan terdaftar di basis data.";
-      els.roomsGrid.append(emptyBox);
+      const empty = document.createElement("div");
+      empty.className = "empty-card";
+      empty.innerHTML = `
+        <p class="empty-title">Tidak ada ruangan yang cocok dengan pencarian</p>
+        <p class="empty-desc">Coba ubah kata kunci pencarian atau tampilkan kembali seluruh kategori dan kondisi ruangan.</p>
+        <div class="empty-actions">
+          <button type="button" id="btn-empty-reset-catalog" class="btn btn-outline">Atur Ulang Pencarian</button>
+        </div>
+      `;
+      els.roomsContainer.append(empty);
+      document.getElementById("btn-empty-reset-catalog").addEventListener("click", resetCatalogFilters);
       return;
     }
+
+    const activeCounts = getActiveCountsByRoom();
+    const grid = document.createElement("div");
+    grid.className = "rooms-grid";
 
     for (const room of filtered) {
+      const isAvailable = room.status === "Available";
+      const activeCount = activeCounts[room.id] ?? room.active_reservations_count ?? 0;
+
       const card = document.createElement("article");
-      card.className = `room-card${state.selectedRoomId === room.id ? " selected" : ""}`;
+      card.className = "room-card";
 
-      const top = document.createElement("div");
-      top.className = "room-card-top";
-      const title = document.createElement("h3");
-      title.textContent = room.name;
-      const badge = document.createElement("span");
-      badge.className = "type-badge";
-      badge.textContent = room.room_type;
-      top.append(title, badge);
-
-      const meta = document.createElement("ul");
-      meta.className = "room-meta";
-      meta.innerHTML = `
-        <li><strong>Lokasi:</strong> ${escapeHtml(room.location)}</li>
-        <li><strong>Kapasitas:</strong> ${Number(room.capacity)} orang</li>
-        <li><strong>Fasilitas:</strong> ${escapeHtml(room.facilities)}</li>
+      const body = document.createElement("div");
+      body.className = "room-card-body";
+      body.innerHTML = `
+        <h2 class="room-title">${escapeHtml(room.name)}</h2>
+        <p class="room-quiet-meta">
+          <span>${escapeHtml(room.room_type)}</span>
+          <span class="sep" aria-hidden="true">&middot;</span>
+          <span>${escapeHtml(room.location)}</span>
+          <span class="sep" aria-hidden="true">&middot;</span>
+          <span>${Number(room.capacity)} kursi</span>
+        </p>
+        <p class="room-facilities">${escapeHtml(room.facilities)}</p>
+        <div class="room-status-line">
+          <span class="${isAvailable ? "status-available" : "status-maintenance"}">
+            Kondisi: ${escapeHtml(ROOM_STATUS_LABELS[room.status] || room.status)}
+          </span>
+          <span class="mono-num">${activeCount} jadwal aktif</span>
+        </div>
       `;
 
-      const footer = document.createElement("div");
-      footer.className = "room-card-footer";
-      const activeCount = document.createElement("span");
-      activeCount.className = "hint";
-      activeCount.textContent = `${room.active_reservations_count || 0} jadwal aktif`;
+      const actions = document.createElement("div");
+      actions.className = "room-card-actions";
 
-      const chooseBtn = document.createElement("button");
-      chooseBtn.type = "button";
-      chooseBtn.className = "btn btn-accent btn-sm";
-      chooseBtn.textContent = "Pilih Ruang";
-      chooseBtn.addEventListener("click", () => {
-        state.selectedRoomId = room.id;
-        els.roomSelect.value = String(room.id);
-        syncControlAria(els.roomSelect);
-        renderRoomsGrid();
-        document.getElementById("booker_name").focus();
-      });
+      const viewBtn = document.createElement("button");
+      viewBtn.type = "button";
+      viewBtn.className = "btn btn-ghost";
+      viewBtn.textContent = "Lihat Jadwal";
+      viewBtn.addEventListener("click", () => openRoomDetail(room));
 
-      footer.append(activeCount, chooseBtn);
-      card.append(top, meta, footer);
-      els.roomsGrid.append(card);
-    }
-  };
-
-  /* ---------------------------------------------------------------
-   * Render Reservations Table & Workflow Actions
-   * --------------------------------------------------------------- */
-  const hasActiveFilters = () =>
-    Boolean(
-      document.getElementById("filter-q").value.trim() ||
-        els.filterRoomSelect.value ||
-        document.getElementById("filter-status").value ||
-        document.getElementById("filter-date").value
-    );
-
-  const renderReservationsTable = () => {
-    els.reservationsCount.textContent = String(state.reservations.length);
-    els.reservationsTbody.replaceChildren();
-
-    if (state.reservationsError) {
-      const tr = document.createElement("tr");
-      const td = document.createElement("td");
-      td.colSpan = 6;
-      td.className = "empty-cell";
-      td.textContent = `${state.reservationsError} Tekan tombol "Muat Ulang" untuk mengambil ulang data.`;
-      tr.append(td);
-      els.reservationsTbody.append(tr);
-      return;
-    }
-
-    if (state.reservations.length === 0) {
-      const tr = document.createElement("tr");
-      const td = document.createElement("td");
-      td.colSpan = 6;
-      td.className = "empty-cell";
-      td.textContent = hasActiveFilters()
-        ? 'Tidak ada jadwal yang cocok dengan filter aktif. Klik tombol "Bersihkan" untuk menampilkan semua reservasi.'
-        : 'Belum ada reservasi tercatat. Pilih ruangan pada katalog lalu isi formulir "Buat Reservasi Baru".';
-      tr.append(td);
-      els.reservationsTbody.append(tr);
-      return;
-    }
-
-    for (const res of state.reservations) {
-      const tr = document.createElement("tr");
-
-      const th = document.createElement("th");
-      th.scope = "row";
-      th.innerHTML = `${escapeHtml(res.room_name)}<br><span class="hint">${escapeHtml(res.room_type)} &bull; ${escapeHtml(res.room_location)}</span>`;
-
-      const tdSchedule = document.createElement("td");
-      tdSchedule.innerHTML = `<strong class="schedule-time">${escapeHtml(res.date)}</strong><br><span class="schedule-time">${escapeHtml(res.start_time)} - ${escapeHtml(res.end_time)}</span>`;
-
-      const tdBooker = document.createElement("td");
-      tdBooker.innerHTML = `<strong>${escapeHtml(res.booker_name)}</strong><br><span class="hint">${escapeHtml(res.booker_unit)}</span>`;
-
-      const tdPurpose = document.createElement("td");
-      tdPurpose.textContent = res.purpose;
-      if (res.notes) {
-        const noteEl = document.createElement("div");
-        noteEl.className = "hint";
-        noteEl.textContent = `Catatan: ${res.notes}`;
-        tdPurpose.append(noteEl);
+      const bookBtn = document.createElement("button");
+      bookBtn.type = "button";
+      bookBtn.className = isAvailable ? "btn btn-cobalt" : "btn btn-outline";
+      bookBtn.disabled = !isAvailable;
+      bookBtn.textContent = isAvailable ? "Pesan Ruang" : "Tidak Tersedia";
+      if (isAvailable) {
+        bookBtn.addEventListener("click", () => openNewReservationDialog(room));
       }
 
-      const tdStatus = document.createElement("td");
-      const statusBadge = document.createElement("span");
-      statusBadge.className = `status-badge status-${res.status}`;
-      statusBadge.textContent = res.status;
-      tdStatus.append(statusBadge);
-
-      const tdActions = document.createElement("td");
-      const actionsWrap = document.createElement("div");
-      actionsWrap.className = "row-actions";
-
-      if (res.status === "Pending") {
-        actionsWrap.append(
-          makeActionBtn("Konfirmasi", "btn-success", () => updateStatus(res.id, "Confirmed")),
-          makeActionBtn("Edit", "btn-secondary", () => openEditDialog(res)),
-          makeActionBtn("Batalkan", "btn-warning", () => updateStatus(res.id, "Cancelled"))
-        );
-      } else if (res.status === "Confirmed") {
-        actionsWrap.append(
-          makeActionBtn("Selesai", "btn-primary", () => updateStatus(res.id, "Completed")),
-          makeActionBtn("Edit", "btn-secondary", () => openEditDialog(res)),
-          makeActionBtn("Batalkan", "btn-warning", () => updateStatus(res.id, "Cancelled"))
-        );
-      }
-
-      actionsWrap.append(makeActionBtn("Hapus", "btn-danger", () => openDeleteDialog(res)));
-      tdActions.append(actionsWrap);
-
-      tr.append(th, tdSchedule, tdBooker, tdPurpose, tdStatus, tdActions);
-      els.reservationsTbody.append(tr);
+      actions.append(viewBtn, bookBtn);
+      card.append(body, actions);
+      grid.append(card);
     }
+
+    els.roomsContainer.append(grid);
   };
 
-  const makeActionBtn = (label, variantClass, onClick) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `btn btn-sm ${variantClass}`;
-    btn.textContent = label;
-    btn.addEventListener("click", onClick);
-    return btn;
-  };
-
-  const escapeHtml = (str) =>
-    String(str ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-
-  /* ---------------------------------------------------------------
-   * Data Loading & CRUD Operations
-   * --------------------------------------------------------------- */
-  const loadRooms = async () => {
-    const { ok, data } = await apiFetch("/rooms");
-    if (ok && Array.isArray(data.rooms)) {
-      state.roomsError = null;
-      state.rooms = data.rooms;
-      renderRoomSelects();
-      renderRoomsGrid();
-    } else {
-      state.roomsError = data.error || "Gagal memuat katalog ruang dari server.";
-      renderRoomsGrid();
-    }
-  };
-
-  const loadReservations = async () => {
-    const params = new URLSearchParams();
-    const q = document.getElementById("filter-q").value.trim();
-    const roomId = els.filterRoomSelect.value;
-    const status = document.getElementById("filter-status").value;
-    const date = document.getElementById("filter-date").value;
-
-    if (q) params.set("q", q);
-    if (roomId) params.set("room_id", roomId);
-    if (status) params.set("status", status);
-    if (date) params.set("date", date);
-
-    const qs = params.toString();
-    const { ok, data } = await apiFetch(`/reservations${qs ? `?${qs}` : ""}`);
-    if (ok && Array.isArray(data.reservations)) {
-      state.reservationsError = null;
-      state.reservations = data.reservations;
-      renderReservationsTable();
-    } else {
-      state.reservationsError = data.error || "Gagal memuat daftar jadwal reservasi.";
-      renderReservationsTable();
-    }
-  };
-
-  const refreshAll = async () => {
-    await Promise.all([loadRooms(), loadReservations()]);
-  };
-
-  const updateStatus = async (id, nextStatus) => {
-    const { ok, data, handledBy } = await apiFetch(`/reservations/${id}`, {
-      method: "PUT",
-      body: JSON.stringify({ status: nextStatus }),
+  const getFilteredReservations = () => {
+    const q = state.resSearch.trim().toLowerCase();
+    return state.reservations.filter((item) => {
+      const matchRoom = state.resRoomFilter === "all" || item.room_id === Number(state.resRoomFilter);
+      const matchStatus = state.resStatusFilter === "Semua" || item.status === state.resStatusFilter;
+      const matchDate = !state.resDateFilter || item.date === state.resDateFilter;
+      const matchQuery =
+        !q ||
+        item.booker_name.toLowerCase().includes(q) ||
+        item.booker_unit.toLowerCase().includes(q) ||
+        item.purpose.toLowerCase().includes(q) ||
+        String(item.room_name || "").toLowerCase().includes(q);
+      return matchRoom && matchStatus && matchDate && matchQuery;
     });
-    if (!ok) {
-      showToast(data.error || "Gagal memperbarui status reservasi.", "error");
+  };
+
+  const resolveTimelineDate = (filtered) => {
+    if (state.resDateFilter) return state.resDateFilter;
+    const today = todayIso();
+    if (filtered.some((r) => r.date === today && r.status !== "Cancelled")) return today;
+    const firstActive = filtered.find((r) => r.status !== "Cancelled");
+    return firstActive ? firstActive.date : today;
+  };
+
+  const renderTimeline = (filtered) => {
+    const showTimeline = state.scheduleViewMode === "timeline";
+    els.timelinePanel.hidden = !showTimeline;
+    if (!showTimeline) return;
+
+    const activeDate = resolveTimelineDate(filtered);
+    els.timelineDateLabel.textContent = activeDate;
+
+    const timelineRooms =
+      state.resRoomFilter === "all"
+        ? state.rooms
+        : state.rooms.filter((r) => r.id === Number(state.resRoomFilter));
+
+    els.timelineGridInner.replaceChildren();
+
+    // Sumbu Jam 07:00 - 21:00
+    const axis = document.createElement("div");
+    axis.className = "timeline-axis";
+    const axisLbl = document.createElement("span");
+    axisLbl.className = "timeline-axis-label";
+    axisLbl.textContent = "Ruangan";
+    const hoursRow = document.createElement("div");
+    hoursRow.className = "timeline-hours mono-num";
+    for (const h of HOURS) {
+      const sp = document.createElement("span");
+      sp.textContent = `${String(h).padStart(2, "0")}:00`;
+      hoursRow.append(sp);
+    }
+    axis.append(axisLbl, hoursRow);
+
+    const rowsWrap = document.createElement("div");
+    rowsWrap.className = "timeline-rows";
+
+    for (const room of timelineRooms) {
+      const row = document.createElement("div");
+      row.className = "timeline-row";
+
+      const info = document.createElement("div");
+      info.innerHTML = `
+        <p class="timeline-room-name">${escapeHtml(room.name)}</p>
+        <p class="timeline-room-loc">${escapeHtml(room.location)}</p>
+      `;
+
+      const track = document.createElement("div");
+      track.className = "timeline-track";
+
+      for (const hour of HOURS.slice(1, -1)) {
+        const pct = ((hour * 60 - DAY_START_MIN) / DAY_SPAN_MIN) * 100;
+        const line = document.createElement("div");
+        line.className = "timeline-gridline";
+        line.style.left = `${pct}%`;
+        track.append(line);
+      }
+
+      const roomBookings = filtered.filter(
+        (r) => r.room_id === room.id && r.date === activeDate && r.status !== "Cancelled"
+      );
+
+      for (const res of roomBookings) {
+        const start = Math.max(DAY_START_MIN, timeToMinutes(res.start_time));
+        const end = Math.min(DAY_END_MIN, timeToMinutes(res.end_time));
+        if (end <= start) continue;
+
+        const leftPct = ((start - DAY_START_MIN) / DAY_SPAN_MIN) * 100;
+        const widthPct = ((end - start) / DAY_SPAN_MIN) * 100;
+
+        const block = document.createElement("button");
+        block.type = "button";
+        block.className = `timeline-block timeline-block-${res.status}`;
+        block.style.left = `${leftPct}%`;
+        block.style.width = `${widthPct}%`;
+        const humanStatus = STATUS_LABELS[res.status] || res.status;
+        block.title = `${res.start_time} - ${res.end_time} · ${res.booker_name} (${humanStatus})`;
+        block.innerHTML = `
+          <div class="timeline-block-time mono-num">${escapeHtml(res.start_time)}-${escapeHtml(res.end_time)}</div>
+          <div class="timeline-block-org">${escapeHtml(res.booker_unit)}</div>
+        `;
+
+        if (res.status === "Pending" || res.status === "Confirmed") {
+          block.addEventListener("click", () => openEditReservationDialog(res));
+        } else {
+          block.disabled = true;
+        }
+        track.append(block);
+      }
+
+      row.append(info, track);
+      rowsWrap.append(row);
+    }
+
+    els.timelineGridInner.append(axis, rowsWrap);
+  };
+
+  const makeRowActions = (res) => {
+    const frag = document.createDocumentFragment();
+
+    const addBtn = (label, cls, handler) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `btn btn-compact ${cls}`;
+      b.textContent = label;
+      b.addEventListener("click", handler);
+      frag.append(b);
+    };
+
+    if (res.status === "Pending") {
+      addBtn("Setujui", "btn-approve", () => changeReservationStatus(res, "Confirmed"));
+      addBtn("Ubah Jadwal", "btn-outline", () => openEditReservationDialog(res));
+      addBtn("Batalkan", "btn-warn", () => openConfirmDialog("cancel", res));
+    } else if (res.status === "Confirmed") {
+      addBtn("Tandai Selesai", "btn-outline", () => changeReservationStatus(res, "Completed"));
+      addBtn("Ubah Jadwal", "btn-outline", () => openEditReservationDialog(res));
+      addBtn("Batalkan", "btn-warn", () => openConfirmDialog("cancel", res));
+    }
+    addBtn("Hapus", "btn-danger-outline", () => openConfirmDialog("delete", res));
+    return frag;
+  };
+
+  const renderSchedule = () => {
+    const filtered = getFilteredReservations();
+    renderTimeline(filtered);
+    els.scheduleListContainer.replaceChildren();
+
+    if (filtered.length === 0) {
+      const noRecords = state.reservations.length === 0;
+      const empty = document.createElement("div");
+      empty.className = "empty-card";
+      empty.innerHTML = `
+        <p class="empty-title">${
+          noRecords
+            ? "Belum ada jadwal peminjaman yang tercatat"
+            : "Tidak ada jadwal yang sesuai dengan saringan saat ini"
+        }</p>
+        <p class="empty-desc">${
+          noRecords
+            ? "Klik tombol Buat Reservasi untuk mengajukan peminjaman ruang rapat atau studio pertama."
+            : "Ubah pilihan tanggal, ruangan, status, atau kata kunci pencarian untuk melihat jadwal lainnya."
+        }</p>
+        <div class="empty-actions">
+          <button type="button" id="btn-empty-schedule-action" class="btn ${
+            noRecords ? "btn-cobalt" : "btn-outline"
+          }">${noRecords ? "Buat Reservasi Pertama" : "Atur Ulang Filter"}</button>
+        </div>
+      `;
+      els.scheduleListContainer.append(empty);
+      document.getElementById("btn-empty-schedule-action").addEventListener("click", () => {
+        if (noRecords) openNewReservationDialog();
+        else resetScheduleFilters();
+      });
       return;
     }
-    showToast(`Status reservasi #${id} diubah menjadi ${nextStatus} (kontainer ${handledBy}).`, "success");
-    await refreshAll();
-  };
 
-  /* ---------------------------------------------------------------
-   * Modal Dialogs (Edit & Delete)
-   * --------------------------------------------------------------- */
-  const openEditDialog = (res) => {
-    els.editConflictBanner.hidden = true;
-    document.getElementById("edit-id").value = String(res.id);
-    els.editRoomSelect.value = String(res.room_id);
-    document.getElementById("edit-booker-name").value = res.booker_name;
-    document.getElementById("edit-booker-unit").value = res.booker_unit;
-    document.getElementById("edit-purpose").value = res.purpose;
-    document.getElementById("edit-date").value = res.date;
-    document.getElementById("edit-start-time").value = res.start_time;
-    document.getElementById("edit-end-time").value = res.end_time;
-    els.editDialog.showModal();
-  };
+    const surface = document.createElement("div");
+    surface.className = "schedule-surface";
 
-  const openDeleteDialog = (res) => {
-    state.pendingDeleteId = res.id;
-    els.deleteDialogDesc.textContent =
-      `Hapus reservasi #${res.id} atas nama ${res.booker_name} di ${res.room_name} (${res.date}, ${res.start_time} - ${res.end_time})?`;
-    els.deleteDialog.showModal();
-  };
+    // Tabel Desktop & Tablet
+    const tableWrap = document.createElement("div");
+    tableWrap.className = "desktop-table-wrap";
+    const table = document.createElement("table");
+    table.className = "schedule-table";
+    table.innerHTML = `
+      <thead>
+        <tr>
+          <th scope="col">Kode</th>
+          <th scope="col">Ruangan</th>
+          <th scope="col">Peminjam &amp; Keperluan</th>
+          <th scope="col">Tanggal &amp; Jam</th>
+          <th scope="col">Status</th>
+          <th scope="col" class="col-actions">Tindakan</th>
+        </tr>
+      </thead>
+    `;
+    const tbody = document.createElement("tbody");
 
-  els.editDialog.addEventListener("close", () => {
-    els.editDialog.returnValue = "";
-    flushQueuedToasts();
-  });
+    // Kartu Bertumpuk Mobile
+    const mobileWrap = document.createElement("div");
+    mobileWrap.className = "mobile-cards-wrap";
 
-  els.deleteDialog.addEventListener("close", async () => {
-    const choice = els.deleteDialog.returnValue;
-    els.deleteDialog.returnValue = "";
-    const targetId = state.pendingDeleteId;
-    state.pendingDeleteId = null;
+    for (const res of filtered) {
+      const code = `#${String(res.id).padStart(3, "0")}`;
+      const humanStatus = STATUS_LABELS[res.status] || res.status;
 
-    if (choice === "confirm" && targetId !== null) {
-      const { ok, data, handledBy } = await apiFetch(`/reservations/${targetId}`, {
-        method: "DELETE",
-      });
-      if (!ok) {
-        showToast(data.error || "Gagal menghapus reservasi.", "error");
-      } else {
-        showToast(`Reservasi #${targetId} dihapus permanen (kontainer ${handledBy}).`, "success");
-        await refreshAll();
-      }
+      // Baris Tabel
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td class="mono-num">${code}</td>
+        <td><strong>${escapeHtml(res.room_name)}</strong><div class="purpose-line">${escapeHtml(res.room_location)}</div></td>
+        <td>
+          <div class="borrower-line">${escapeHtml(res.booker_name)} <span class="org-sub">&middot; ${escapeHtml(res.booker_unit)}</span></div>
+          <div class="purpose-line">${escapeHtml(res.purpose)}${res.notes ? ` (${escapeHtml(res.notes)})` : ""}</div>
+        </td>
+        <td class="mono-num">
+          <div>${escapeHtml(res.date)}</div>
+          <div class="purpose-line mono-num">${escapeHtml(res.start_time)} - ${escapeHtml(res.end_time)}</div>
+        </td>
+        <td><span class="status-pill status-pill-${escapeHtml(res.status)}">${escapeHtml(humanStatus)}</span></td>
+      `;
+      const tdAct = document.createElement("td");
+      tdAct.className = "col-actions";
+      const actGroup = document.createElement("div");
+      actGroup.className = "action-group";
+      actGroup.append(makeRowActions(res));
+      tdAct.append(actGroup);
+      tr.append(tdAct);
+      tbody.append(tr);
+
+      // Kartu Mobile
+      const mCard = document.createElement("article");
+      mCard.className = "mobile-res-card";
+      mCard.innerHTML = `
+        <div class="mobile-res-top">
+          <div>
+            <p class="mobile-res-id mono-num">${code}</p>
+            <h3 class="mobile-res-room">${escapeHtml(res.room_name)}</h3>
+          </div>
+          <span class="status-pill status-pill-${escapeHtml(res.status)}">${escapeHtml(humanStatus)}</span>
+        </div>
+        <div class="mobile-res-details">
+          <p class="borrower-line">${escapeHtml(res.booker_name)} &middot; ${escapeHtml(res.booker_unit)}</p>
+          <p>${escapeHtml(res.purpose)}</p>
+          <p class="mono-num">${escapeHtml(res.date)} &middot; ${escapeHtml(res.start_time)} - ${escapeHtml(res.end_time)}</p>
+        </div>
+      `;
+      const mActions = document.createElement("div");
+      mActions.className = "mobile-res-actions";
+      mActions.append(makeRowActions(res));
+      mCard.append(mActions);
+      mobileWrap.append(mCard);
     }
-    flushQueuedToasts();
+
+    table.append(tbody);
+    tableWrap.append(table);
+    surface.append(tableWrap, mobileWrap);
+    els.scheduleListContainer.append(surface);
+  };
+
+  const renderAll = () => {
+    renderSummaryStrip();
+    renderRoomFilterSelect();
+    renderCatalog();
+    renderSchedule();
+  };
+
+  /* ---------------------------------------------------------------
+   * Pengambilan Data Awal & Penyegaran
+   * --------------------------------------------------------------- */
+  const refreshData = async (showNotice = false) => {
+    const [roomsRes, resListRes] = await Promise.all([
+      apiFetch("/rooms"),
+      apiFetch("/reservations"),
+    ]);
+
+    if (roomsRes.ok && Array.isArray(roomsRes.data.rooms)) {
+      state.rooms = roomsRes.data.rooms;
+      state.loadError = null;
+    } else {
+      state.loadError = "Daftar ruangan belum dapat dimuat saat ini.";
+    }
+
+    if (resListRes.ok && Array.isArray(resListRes.data.reservations)) {
+      state.reservations = resListRes.data.reservations;
+    }
+
+    renderAll();
+    if (showNotice) {
+      showToast("Daftar ruang dan jadwal peminjaman telah diperbarui.", "info");
+    }
+  };
+
+  /* ---------------------------------------------------------------
+   * Dialog 1: Detail Ruangan
+   * --------------------------------------------------------------- */
+  const openRoomDetail = async (room) => {
+    state.detailRoom = room;
+    els.roomDetailTitle.textContent = room.name;
+    els.roomDetailMeta.textContent = `${room.room_type} · ${room.location} · ${room.capacity} kursi`;
+    els.roomDetailFacilities.textContent = room.facilities;
+    els.roomDetailBookBtn.disabled = room.status !== "Available";
+    els.roomDetailBookBtn.textContent =
+      room.status === "Available" ? "Pesan Ruangan Ini" : "Sedang Dalam Perawatan";
+
+    els.roomDetailUpcoming.innerHTML = '<p class="upcoming-empty">Memuat jadwal ruangan...</p>';
+    els.roomDetailDialog.showModal();
+
+    const { ok, data } = await apiFetch(`/rooms/${room.id}`);
+    const upcoming = ok && data.room ? data.room.upcoming_reservations || [] : [];
+    els.roomDetailCount.textContent = `${upcoming.length} jadwal`;
+
+    if (upcoming.length === 0) {
+      els.roomDetailUpcoming.innerHTML =
+        '<p class="upcoming-empty">Belum ada jadwal pemakaian aktif untuk ruangan ini.</p>';
+      return;
+    }
+
+    const ul = document.createElement("ul");
+    ul.className = "upcoming-list";
+    for (const item of upcoming) {
+      const li = document.createElement("li");
+      li.className = "upcoming-item";
+      const labelStatus = STATUS_LABELS[item.status] || item.status;
+      li.innerHTML = `
+        <div>
+          <div class="borrower-line">${escapeHtml(item.booker_name)} <span class="org-sub">&middot; ${escapeHtml(item.booker_unit)}</span></div>
+          <div class="purpose-line">${escapeHtml(item.purpose)}</div>
+        </div>
+        <div style="text-align:right">
+          <div class="mono-num" style="font-size:0.8rem">${escapeHtml(item.date)} &middot; ${escapeHtml(item.start_time)}-${escapeHtml(item.end_time)}</div>
+          <span class="status-pill status-pill-${escapeHtml(item.status)}">${escapeHtml(labelStatus)}</span>
+        </div>
+      `;
+      ul.append(li);
+    }
+    els.roomDetailUpcoming.replaceChildren(ul);
+  };
+
+  els.roomDetailBookBtn.addEventListener("click", () => {
+    const room = state.detailRoom;
+    if (els.roomDetailDialog.open) els.roomDetailDialog.close();
+    if (room && room.status === "Available") {
+      openNewReservationDialog(room);
+    }
   });
 
   /* ---------------------------------------------------------------
-   * Event Listeners
+   * Dialog 2: Buat Reservasi Baru & Ubah Jadwal
    * --------------------------------------------------------------- */
-  document.querySelectorAll("[data-room-filter]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-room-filter]").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.selectedRoomFilter = btn.dataset.roomFilter || "";
-      renderRoomsGrid();
-    });
+  const openNewReservationDialog = (preselectedRoom) => {
+    resetFormAria(els.reservationForm);
+    els.resConflictBox.hidden = true;
+    els.resGeneralAlert.hidden = true;
+
+    const fallbackRoom =
+      preselectedRoom || state.rooms.find((r) => r.status === "Available") || state.rooms[0];
+
+    els.resEditId.value = "";
+    els.reservationDialogTitle.textContent = "Buat Reservasi Ruang";
+    els.btnSaveReservation.textContent = "Simpan Reservasi";
+    populateBookingRoomSelect(fallbackRoom ? fallbackRoom.id : null);
+
+    els.resBorrower.value = "";
+    els.resOrg.value = "";
+    els.resPurpose.value = "";
+    els.resDate.value = state.resDateFilter || todayIso();
+    els.resStart.value = "09:00";
+    els.resEnd.value = "10:30";
+    els.resNotes.value = "";
+
+    els.reservationDialog.showModal();
+  };
+
+  const openEditReservationDialog = (res) => {
+    resetFormAria(els.reservationForm);
+    els.resConflictBox.hidden = true;
+    els.resGeneralAlert.hidden = true;
+
+    els.resEditId.value = String(res.id);
+    els.reservationDialogTitle.textContent = `Ubah Jadwal #${String(res.id).padStart(3, "0")}`;
+    els.btnSaveReservation.textContent = "Simpan Perubahan";
+    populateBookingRoomSelect(res.room_id);
+
+    els.resBorrower.value = res.booker_name;
+    els.resOrg.value = res.booker_unit;
+    els.resPurpose.value = res.purpose;
+    els.resDate.value = res.date;
+    els.resStart.value = res.start_time;
+    els.resEnd.value = res.end_time;
+    els.resNotes.value = res.notes || "";
+
+    els.reservationDialog.showModal();
+  };
+
+  els.btnFocusTime.addEventListener("click", () => {
+    els.resStart.focus();
   });
 
-  els.bookingForm.addEventListener("submit", async (e) => {
+  els.reservationForm.addEventListener("submit", async (e) => {
     e.preventDefault();
-    els.bookingConflictBanner.hidden = true;
-    const startInput = document.getElementById("start_time");
-    const endInput = document.getElementById("end_time");
-    validateTimePair(startInput, endInput);
+    els.resConflictBox.hidden = true;
+    els.resGeneralAlert.hidden = true;
+    validateTimeRange();
 
-    if (!els.bookingForm.checkValidity()) {
-      const firstInvalid = els.bookingForm.querySelector(":invalid");
+    if (!els.reservationForm.checkValidity()) {
+      const firstInvalid = els.reservationForm.querySelector(":invalid");
+      if (firstInvalid) firstInvalid.focus();
+      return;
+    }
+
+    const editId = els.resEditId.value;
+    const payload = {
+      room_id: Number(els.resRoom.value),
+      booker_name: els.resBorrower.value.trim(),
+      booker_unit: els.resOrg.value.trim(),
+      purpose: els.resPurpose.value.trim(),
+      date: els.resDate.value,
+      start_time: els.resStart.value,
+      end_time: els.resEnd.value,
+      notes: els.resNotes.value.trim(),
+    };
+
+    els.btnSaveReservation.disabled = true;
+    try {
+      const { ok, status, data } = await apiFetch(
+        editId ? `/reservations/${editId}` : "/reservations",
+        {
+          method: editId ? "PUT" : "POST",
+          body: JSON.stringify(payload),
+        }
+      );
+
+      if (!ok) {
+        if (status === 409) {
+          const roomObj = state.rooms.find((r) => r.id === payload.room_id);
+          const rName = roomObj ? roomObj.name : "Ruangan pilihan";
+          const c = data.conflict;
+          els.resConflictMsg.textContent = c
+            ? `${rName} sudah dipesan pada tanggal ${c.date} pukul ${c.start_time} - ${c.end_time} oleh ${c.booker_name} (${c.purpose}). Silakan pilih jam atau ruangan lain.`
+            : `${rName} sudah terisi pada jam tersebut. Silakan sesuaikan jam peminjaman.`;
+          els.resConflictBox.hidden = false;
+          els.resStart.classList.add("input-conflict-ring");
+          els.resEnd.classList.add("input-conflict-ring");
+        } else {
+          els.resGeneralAlert.textContent = humanizeError(
+            status,
+            data,
+            "Pengajuan jadwal belum dapat disimpan. Periksa kembali isian formulir."
+          );
+          els.resGeneralAlert.hidden = false;
+        }
+        return;
+      }
+
+      els.reservationDialog.close();
+      await refreshData(false);
+      switchTab("jadwal");
+      showToast(
+        editId
+          ? "Perubahan jadwal peminjaman berhasil disimpan."
+          : "Pengajuan peminjaman ruang berhasil disimpan.",
+        "success"
+      );
+    } finally {
+      els.btnSaveReservation.disabled = false;
+    }
+  });
+
+  /* ---------------------------------------------------------------
+   * Dialog 3: Tambah Ruangan Baru
+   * --------------------------------------------------------------- */
+  els.btnOpenAddRoom.addEventListener("click", () => {
+    resetFormAria(els.addRoomForm);
+    els.addRoomAlert.hidden = true;
+    els.addRoomForm.reset();
+    document.getElementById("new-room-cap").value = "12";
+    els.addRoomDialog.showModal();
+  });
+
+  els.addRoomForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    els.addRoomAlert.hidden = true;
+
+    if (!els.addRoomForm.checkValidity()) {
+      const firstInvalid = els.addRoomForm.querySelector(":invalid");
       if (firstInvalid) firstInvalid.focus();
       return;
     }
 
     const payload = {
-      room_id: Number(els.roomSelect.value),
-      booker_name: document.getElementById("booker_name").value.trim(),
-      booker_unit: document.getElementById("booker_unit").value.trim(),
-      purpose: document.getElementById("purpose").value.trim(),
-      date: document.getElementById("date").value,
-      start_time: startInput.value,
-      end_time: endInput.value,
-      notes: document.getElementById("notes").value.trim(),
+      name: document.getElementById("new-room-name").value.trim(),
+      room_type: document.getElementById("new-room-type").value,
+      capacity: Number(document.getElementById("new-room-cap").value),
+      status: document.getElementById("new-room-status").value,
+      location: document.getElementById("new-room-loc").value.trim(),
+      facilities: document.getElementById("new-room-fac").value.trim(),
     };
 
-    els.btnSubmitBooking.disabled = true;
+    els.btnSaveRoom.disabled = true;
     try {
-      const { ok, status, data, handledBy } = await apiFetch("/reservations", {
+      const { ok, status, data } = await apiFetch("/rooms", {
         method: "POST",
         body: JSON.stringify(payload),
       });
 
       if (!ok) {
-        if (status === 409) {
-          els.bookingConflictBanner.textContent = data.error;
-          els.bookingConflictBanner.hidden = false;
-        }
-        showToast(data.error || "Gagal mengajukan reservasi.", "error");
+        els.addRoomAlert.textContent = humanizeError(
+          status,
+          data,
+          "Ruangan baru belum dapat disimpan. Periksa kembali kelengkapan data."
+        );
+        els.addRoomAlert.hidden = false;
         return;
       }
 
-      const preservedDate = document.getElementById("date").value;
-      els.bookingForm.reset();
-      document.getElementById("date").value = preservedDate;
-      document.getElementById("start_time").value = "09:00";
-      document.getElementById("end_time").value = "10:30";
-      state.selectedRoomId = null;
-      showToast(`Reservasi baru tersimpan melalui kontainer ${handledBy}.`, "success");
-      await refreshAll();
+      els.addRoomDialog.close();
+      await refreshData(false);
+      showToast(`Ruangan "${payload.name}" berhasil ditambahkan ke katalog.`, "success");
     } finally {
-      els.btnSubmitBooking.disabled = false;
-    }
-  });
-
-  els.editForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    els.editConflictBanner.hidden = true;
-    const startInput = document.getElementById("edit-start-time");
-    const endInput = document.getElementById("edit-end-time");
-    validateTimePair(startInput, endInput);
-
-    if (!els.editForm.checkValidity()) {
-      const firstInvalid = els.editForm.querySelector(":invalid");
-      if (firstInvalid) firstInvalid.focus();
-      return;
-    }
-
-    const id = document.getElementById("edit-id").value;
-    const payload = {
-      room_id: Number(els.editRoomSelect.value),
-      booker_name: document.getElementById("edit-booker-name").value.trim(),
-      booker_unit: document.getElementById("edit-booker-unit").value.trim(),
-      purpose: document.getElementById("edit-purpose").value.trim(),
-      date: document.getElementById("edit-date").value,
-      start_time: startInput.value,
-      end_time: endInput.value,
-    };
-
-    els.editSaveBtn.disabled = true;
-    try {
-      const { ok, data, handledBy } = await apiFetch(`/reservations/${id}`, {
-        method: "PUT",
-        body: JSON.stringify(payload),
-      });
-
-      if (!ok) {
-        els.editConflictBanner.textContent = data.error || "Gagal menyimpan perubahan jadwal.";
-        els.editConflictBanner.hidden = false;
-        return;
-      }
-
-      els.editDialog.close();
-      showToast(`Jadwal reservasi #${id} diperbarui (kontainer ${handledBy}).`, "success");
-      await refreshAll();
-    } finally {
-      els.editSaveBtn.disabled = false;
-    }
-  });
-
-  els.filterForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    await loadReservations();
-  });
-
-  els.btnClearFilter.addEventListener("click", async () => {
-    els.filterForm.reset();
-    await loadReservations();
-  });
-
-  els.btnRefresh.addEventListener("click", async () => {
-    await refreshAll();
-    showToast("Data katalog ruang dan jadwal berhasil disegarkan.", "info");
-  });
-
-  els.btnLbTest.addEventListener("click", async () => {
-    els.btnLbTest.disabled = true;
-    els.lbPingResults.replaceChildren();
-    try {
-      for (let i = 1; i <= 5; i += 1) {
-        const { handledBy } = await apiFetch(`/health?ping=${i}&t=${Date.now()}`);
-        const chip = document.createElement("span");
-        chip.className = "ping-chip";
-        chip.textContent = `#${i}: ${handledBy}`;
-        els.lbPingResults.append(chip);
-      }
-      showToast("5x ping selesai. Lihat distribusi ID kontainer pada panel header.", "info");
-    } finally {
-      els.btnLbTest.disabled = false;
+      els.btnSaveRoom.disabled = false;
     }
   });
 
   /* ---------------------------------------------------------------
-   * Initial Boot
+   * Perubahan Status & Dialog 4: Konfirmasi Batalkan / Hapus
    * --------------------------------------------------------------- */
-  const today = new Date().toISOString().slice(0, 10);
-  document.getElementById("date").value = today;
-  document.getElementById("start_time").value = "09:00";
-  document.getElementById("end_time").value = "10:30";
+  const changeReservationStatus = async (res, nextStatus) => {
+    const { ok, status, data } = await apiFetch(`/reservations/${res.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    if (!ok) {
+      showToast(
+        humanizeError(status, data, "Status peminjaman belum dapat diperbarui."),
+        "error"
+      );
+      return;
+    }
+    await refreshData(false);
+    const label = STATUS_LABELS[nextStatus] || nextStatus;
+    showToast(`Status jadwal #${String(res.id).padStart(3, "0")} diperbarui menjadi ${label}.`, "success");
+  };
 
-  initFormAriaSync(els.bookingForm);
-  initFormAriaSync(els.editForm);
-  refreshAll();
+  const openConfirmDialog = (mode, res) => {
+    state.confirmContext = { mode, res };
+    const code = `#${String(res.id).padStart(3, "0")}`;
+    if (mode === "cancel") {
+      els.confirmDialogTitle.textContent = `Batalkan Peminjaman ${code}?`;
+      els.confirmDialogDesc.textContent = `Jadwal pemakaian ${res.room_name} pada ${res.date} (${res.start_time} - ${res.end_time}) atas nama ${res.booker_name} akan dibatalkan.`;
+      els.confirmDialogHint.textContent = "Jam tersebut akan segera terbuka kembali untuk peminjam lain.";
+      els.confirmDialogOk.textContent = "Ya, Batalkan Jadwal";
+    } else {
+      els.confirmDialogTitle.textContent = `Hapus Jadwal ${code}?`;
+      els.confirmDialogDesc.textContent = `Catatan peminjaman ${res.room_name} atas nama ${res.booker_name} (${res.date}, ${res.start_time} - ${res.end_time}) akan dihapus secara permanen.`;
+      els.confirmDialogHint.textContent = "Tindakan ini tidak dapat dikembalikan.";
+      els.confirmDialogOk.textContent = "Ya, Hapus Permanen";
+    }
+    els.confirmDialog.returnValue = "";
+    els.confirmDialog.showModal();
+  };
+
+  els.confirmDialog.addEventListener("close", async () => {
+    const choice = els.confirmDialog.returnValue;
+    els.confirmDialog.returnValue = "";
+    const ctx = state.confirmContext;
+    state.confirmContext = null;
+
+    if (choice !== "confirm" || !ctx) return;
+
+    if (ctx.mode === "cancel") {
+      await changeReservationStatus(ctx.res, "Cancelled");
+    } else {
+      const { ok, status, data } = await apiFetch(`/reservations/${ctx.res.id}`, {
+        method: "DELETE",
+      });
+      if (!ok) {
+        showToast(humanizeError(status, data, "Jadwal gagal dihapus."), "error");
+        return;
+      }
+      await refreshData(false);
+      showToast(`Jadwal #${String(ctx.res.id).padStart(3, "0")} telah dihapus.`, "success");
+    }
+  });
+
+  /* ---------------------------------------------------------------
+   * Pengikatan Filter & Tombol Aksi Utama
+   * --------------------------------------------------------------- */
+  const resetCatalogFilters = () => {
+    state.roomTypeFilter = "Semua";
+    state.roomStatusFilter = "Semua";
+    state.roomSearch = "";
+    els.roomStatusFilter.value = "Semua";
+    els.roomSearchInput.value = "";
+    document.querySelectorAll("[data-room-type]").forEach((b) => {
+      const active = b.dataset.roomType === "Semua";
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    renderCatalog();
+  };
+
+  const resetScheduleFilters = () => {
+    state.resRoomFilter = "all";
+    state.resStatusFilter = "Semua";
+    state.resDateFilter = "";
+    state.resSearch = "";
+    els.resRoomFilter.value = "all";
+    els.resDateFilter.value = "";
+    els.resSearchInput.value = "";
+    document.querySelectorAll("[data-status-filter]").forEach((b) => {
+      const active = b.dataset.statusFilter === "Semua";
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    renderSchedule();
+  };
+
+  document.querySelectorAll("[data-room-type]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.roomTypeFilter = btn.dataset.roomType;
+      document.querySelectorAll("[data-room-type]").forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+      renderCatalog();
+    });
+  });
+
+  els.roomStatusFilter.addEventListener("change", () => {
+    state.roomStatusFilter = els.roomStatusFilter.value;
+    renderCatalog();
+  });
+
+  els.roomSearchInput.addEventListener("input", () => {
+    state.roomSearch = els.roomSearchInput.value;
+    renderCatalog();
+  });
+
+  document.querySelectorAll("[data-view-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.scheduleViewMode = btn.dataset.viewMode;
+      document.querySelectorAll("[data-view-mode]").forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+      renderSchedule();
+    });
+  });
+
+  document.querySelectorAll("[data-status-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.resStatusFilter = btn.dataset.statusFilter;
+      document.querySelectorAll("[data-status-filter]").forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+      renderSchedule();
+    });
+  });
+
+  els.resSearchInput.addEventListener("input", () => {
+    state.resSearch = els.resSearchInput.value;
+    renderSchedule();
+  });
+
+  els.resRoomFilter.addEventListener("change", () => {
+    state.resRoomFilter = els.resRoomFilter.value;
+    renderSchedule();
+  });
+
+  els.resDateFilter.addEventListener("change", () => {
+    state.resDateFilter = els.resDateFilter.value;
+    renderSchedule();
+  });
+
+  els.btnResetScheduleFilter.addEventListener("click", resetScheduleFilters);
+  els.btnOpenBookingTop.addEventListener("click", () => openNewReservationDialog());
+  els.btnRefreshData.addEventListener("click", () => refreshData(true));
+
+  /* ---------------------------------------------------------------
+   * Inisialisasi Awal
+   * --------------------------------------------------------------- */
+  bindFormValidation(els.reservationForm);
+  bindFormValidation(els.addRoomForm);
+  refreshData(false);
 })();
