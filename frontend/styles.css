@@ -794,7 +794,11 @@ tbody tr:nth-child(even) td {
   }
 
   .filter-bar {
-    grid-template-columns: 1.4fr 1fr 0.9fr 0.9fr auto;
+    grid-template-columns: 1.3fr 1.1fr 1fr;
+  }
+
+  .filter-actions {
+    grid-column: span 2;
   }
 }
 
@@ -842,23 +846,24 @@ dialog h1 {
   margin-top: 1rem;
 }
 
-/* Persistent Toast Notifications (popover="manual", text-first status without decorative left stripe) */
+/* Persistent Toast Notifications (popover="manual" di Top Layer harus position: fixed mandiri) */
 .toast-region {
   position: fixed;
   inset-block-end: 1rem;
   inset-inline-end: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
   z-index: 100;
-  max-inline-size: min(92vw, 390px);
   pointer-events: none;
 }
 
 .toast[popover] {
-  position: static;
+  position: fixed;
+  inset-block-start: auto;
+  inset-inline-start: auto;
+  inset-inline-end: 1rem;
+  inset-block-end: var(--toast-bottom, 1rem);
   margin: 0;
-  inset: auto;
+  inline-size: max-content;
+  max-inline-size: min(calc(100vw - 2rem), 400px);
   pointer-events: auto;
   border: 2px solid var(--border);
   border-radius: var(--radius-md);
@@ -871,7 +876,7 @@ dialog h1 {
   justify-content: space-between;
   gap: 0.75rem;
   opacity: 1;
-  transition: opacity 0.18s ease;
+  transition: opacity 0.18s ease, inset-block-end 0.18s ease;
   transition-behavior: allow-discrete;
 }
 

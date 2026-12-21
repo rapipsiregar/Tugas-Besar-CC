@@ -163,9 +163,12 @@ async function run() {
     await page.waitForFunction(() => !document.getElementById('delete-dialog').open);
     await page.locator('#btn-clear-filter').click();
 
-    // 8. 5x Ping Load Balancer telemetry button -> >= 2 distinct containers
+    // 8. 5x Ping Load Balancer telemetry button -> >= 2 distinct containers & toast anchored bottom-right
     await page.locator('#btn-lb-test').click();
     await page.waitForFunction(() => document.querySelectorAll('.ping-chip').length === 5);
+    const toastTop = await page.locator('.toast').last().evaluate((el) => el.getBoundingClientRect().top);
+    const vh = await page.evaluate(() => window.innerHeight);
+    assert.ok(toastTop > vh / 2, `Toast harus berada di kanan-bawah viewport, bukan menutupi header atas (top=${toastTop}, vh=${vh})`);
     const chips = await page.locator('.ping-chip').allInnerTexts();
     const containerIds = new Set(chips.map((c) => c.split(': ')[1]));
     assert.ok(

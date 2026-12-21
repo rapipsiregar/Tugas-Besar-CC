@@ -222,6 +222,15 @@
 
   const isAnyModalOpen = () => Boolean(document.querySelector("dialog:modal"));
 
+  const restackToasts = () => {
+    let offset = 16;
+    const openToasts = [...els.toastRegion.querySelectorAll(".toast")];
+    for (const t of openToasts.reverse()) {
+      t.style.setProperty("--toast-bottom", `${offset}px`);
+      offset += (t.offsetHeight || 64) + 10;
+    }
+  };
+
   const showToast = (message, type = "info") => {
     if (isAnyModalOpen()) {
       state.queuedToasts.push({ message, type });
@@ -252,6 +261,7 @@
         if (typeof toast.hidePopover === "function") toast.hidePopover();
       } catch (_) {}
       toast.remove();
+      restackToasts();
     };
 
     closeBtn.addEventListener("click", dismiss);
@@ -262,6 +272,7 @@
       toast.classList.add(":popover-open");
     }
 
+    restackToasts();
     announce(fullText);
 
     let timer = setTimeout(dismiss, 5500);

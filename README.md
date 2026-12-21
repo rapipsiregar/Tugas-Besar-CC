@@ -29,6 +29,8 @@ Aplikasi **RuangKu** menyelesaikan permasalahan pemesanan ruang rapat dan studio
 - **Validasi Anti Double-Booking:** Menggunakan transaksi SQLite `BEGIN IMMEDIATE` untuk mengecek tumpang tindih waktu (`existing.start_time < new.end_time AND existing.end_time > new.start_time`) pada ruangan dan tanggal yang sama untuk status aktif (`Pending`, `Confirmed`).
 - **Alur Status Workflow:** `Pending` → `Confirmed` → `Completed` (atau `Cancelled` dari `Pending`/`Confirmed`, yang otomatis melepas slot waktu agar dapat dipesan ulang).
 
+![Tampilan Antarmuka Web RuangKu](aset/preview_ui_ruangku.png)
+
 ![Diagram ERD dan Workflow](aset/erd_dan_workflow_reservasi.png)
 
 ---

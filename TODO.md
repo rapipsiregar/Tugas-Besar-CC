@@ -114,7 +114,7 @@
 
 - [x] Menyusun `README.md` lengkap sesuai daftar luaran Halaman 5 PDF
 - [x] Menyusun panduan & storyboard video demo 6–8 menit di `referensi/skrip_video_demo.md`
-- [ ] **[Tindakan Mahasiswa]** Melakukan `git push` seluruh proyek ke `https://github.com/rapipsiregar/Tugas-Besar-CC`
+- [x] Melakukan `git push` seluruh proyek ke `https://github.com/rapipsiregar/Tugas-Besar-CC` (`branch main`)
 - [ ] **[Tindakan Mahasiswa]** Merekam Video Demo & Uji Keandalan (6–8 menit) yang memperlihatkan secara langsung:
   1. Demo fitur CRUD & alur validasi double booking di UI
   2. Pembuktian distribusi beban Nginx via header `X-Handled-By`
