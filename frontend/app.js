@@ -41,7 +41,7 @@
   };
 
   /* ---------------------------------------------------------------
-   * Theme Toggle (Light / Dark - antislop R-21 & R-34)
+   * Theme Toggle (Mode Terang / Mode Gelap)
    * --------------------------------------------------------------- */
   const applyTheme = (theme) => {
     const next = theme === "dark" ? "dark" : "light";
@@ -69,7 +69,7 @@
   });
 
   /* ---------------------------------------------------------------
-   * Progressive Enhancement Fallbacks (modern-web-guidance)
+   * Progressive Enhancement Fallbacks (Popover & Dialog)
    * --------------------------------------------------------------- */
   if (!Object.hasOwn(HTMLElement.prototype, "popover")) {
     import("https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js").catch(() => {});
@@ -318,7 +318,7 @@
   };
 
   /* ---------------------------------------------------------------
-   * Render Rooms & Select Options (with actionable empty/error states - R-27)
+   * Render Rooms & Select Options (Empty & Error States)
    * --------------------------------------------------------------- */
   const renderRoomSelects = () => {
     const selects = [

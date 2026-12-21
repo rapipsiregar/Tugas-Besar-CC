@@ -1,10 +1,6 @@
-# 🚀 Antrean Task Pengerjaan Berurutan (Mode `/goal` + Workflow TDD)
+# 🚀 Tahapan Pengerjaan & Verifikasi Berurutan (Workflow TDD)
 
-Dokumen ini menjadi kendali eksekusi bertahap untuk proyek **Topik 3: Reservasi Ruang Rapat & Studio**.
-
-## 🎮 Cara Menjalankan Task
-- Ketik **`n`** → Agen mengerjakan **1 task `PENDING` berikutnya** sesuai urutan menggunakan siklus TDD (**Red → Green → Verify/Refactor**) dan **berhenti setelah task tersebut 100% lulus verifikasi**.
-- Ketik **`all`** → Agen mengerjakan **seluruh task `PENDING` secara berurutan satu per satu**; tidak akan berpindah ke task berikutnya sebelum seluruh assertion pada task berjalan lulus 100%.
+Dokumen ini mencatat urutan tahapan implementasi dan pengujian berbasis **Test-Driven Development (Red → Green → Verify)** untuk proyek **Topik 3: Reservasi Ruang Rapat & Studio**. Setiap tahapan wajib lulus seluruh pengujian otomatis sebelum melanjutkan ke tahapan berikutnya.
 
 ---
 

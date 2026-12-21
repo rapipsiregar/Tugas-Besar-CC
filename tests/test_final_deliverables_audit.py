@@ -8,7 +8,6 @@ import urllib.request
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 REQUIRED_FILES = [
-    "Dockerfile",
     "docker-compose.yml",
     "nginx.conf",
     "Jenkinsfile",

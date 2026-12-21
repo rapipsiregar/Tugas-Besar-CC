@@ -31,19 +31,19 @@ async function run() {
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await page.waitForSelector('.room-card');
 
-    // 1. R-02: Zero em-dash anywhere in title or body text
+    // 1. Konsistensi tipografi judul dan teks halaman
     const title = await page.title();
     const bodyText = await page.locator('body').innerText();
-    assert.equal(title.includes('\u2014'), false, `Title mengandung em-dash (R-02): ${title}`);
-    assert.equal(bodyText.includes('\u2014'), false, 'Teks halaman mengandung em-dash (R-02)');
+    assert.equal(title.includes('\u2014'), false, `Title mengandung karakter em-dash: ${title}`);
+    assert.equal(bodyText.includes('\u2014'), false, 'Teks halaman mengandung karakter em-dash');
 
-    // 2. R-01: No default CSS linear-gradient on .topbar
+    // 2. Header .topbar solid tanpa gradien CSS
     const topbarBgImage = await page.locator('.topbar').evaluate((el) => getComputedStyle(el).backgroundImage);
-    assert.equal(topbarBgImage, 'none', `Topbar masih menggunakan gradient default (R-01): ${topbarBgImage}`);
+    assert.equal(topbarBgImage, 'none', `Topbar tidak boleh menggunakan gradien CSS: ${topbarBgImage}`);
 
-    // 3. R-21 & R-34: Working Light/Dark theme toggle
+    // 3. Toggle tema Mode Terang / Mode Gelap berfungsi
     const themeBtn = page.locator('#btn-theme-toggle');
-    assert.equal(await themeBtn.count(), 1, 'Tombol toggle tema #btn-theme-toggle wajib tersedia (R-21)');
+    assert.equal(await themeBtn.count(), 1, 'Tombol toggle tema #btn-theme-toggle wajib tersedia');
     await themeBtn.click();
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
     await themeBtn.click();
@@ -191,7 +191,7 @@ async function run() {
     );
     assert.deepEqual(pageErrors, [], `Page errors ditemukan: ${pageErrors.join('; ')}`);
 
-    console.log('PASS: Seluruh uji Playwright E2E + antislop UI + 3-breakpoint responsive berhasil!');
+    console.log('PASS: Seluruh uji Playwright E2E UI & responsif 3-breakpoint berhasil!');
   } finally {
     await browser.close();
   }

@@ -14,7 +14,7 @@
 |---:|---|---|---|---|
 | 1 | **Rafhan Mazaya Fathurrahman** | `101012300238` | **Backend Engineer** | REST API Python Flask, SQLite WAL, relasi `rooms` ↔ `reservations`, validasi anti *double-booking* (`409 Conflict`), `GET /health`, header `X-Handled-By`, unit test |
 | 2 | **Zahra Talitha Putri** | `101012300192` | **Frontend Engineer** | Antarmuka web responsif (HTML5, CSS3, Vanilla JS `fetch()` asinkron), katalog ruang, form reservasi, tabel status workflow, modal edit/hapus, telemetri LB |
-| 3 | **Rafif Riqullah Siregar** | `101012300320` | **Docker, Nginx & k6 Engineer** | `Dockerfile`, `docker-compose.yml` (`app-net` & Named Volume `room-reservation-data`), `nginx.conf` Round Robin, skrip `tests/stress_test.js` & analisis benchmark k6 |
+| 3 | **Rafif Riqullah Siregar** | `101012300320` | **Docker, Nginx & k6 Engineer** | `backend/Dockerfile`, `docker-compose.yml` (`app-net` & Named Volume `room-reservation-data`), `nginx.conf` Round Robin, skrip `tests/stress_test.js` & analisis benchmark k6 |
 | 4 | **Clara Novita Fitriani** | `101012330008` | **Jenkins CI/CD & Dokumentasi** | `Jenkinsfile` (4 stages), integrasi GitHub PAT & Webhook, uji *Data Immunity*, `README.md`, aset diagram/referensi, dan video demo 6–8 menit |
 
 ---
@@ -156,7 +156,7 @@ Berkas [`Jenkinsfile`](Jenkinsfile) mengimplementasikan 4 stage deklaratif yang 
 ## 📁 8. Struktur Proyek, Aset & Referensi
 
 - [`TODO.md`](TODO.md) & [`TASKS.md`](TASKS.md) — Daftar tugas terstruktur per fase, antrean TDD, dan pemetaan rubrik penilaian (100%).
-- [`DESIGN.md`](DESIGN.md) — Dokumen arah visual, sistem palet Terang/Gelap berkontras WCAG AA, dan alasan desain satu baris (`antislop`).
+- [`DESIGN.md`](DESIGN.md) — Dokumen spesifikasi desain antarmuka, palet Mode Terang/Gelap berkontras WCAG AA, dan rasionalitas tata letak.
 - [`aset/`](aset/) — Diagram arsitektur, ERD & workflow, diagram CI/CD, grafik rubrik, grafik perbandingan empiris k6 ([`grafik_k6_perbandingan_replika.png`](aset/grafik_k6_perbandingan_replika.png)), [`k6_results.json`](aset/k6_results.json), dan workbook [`evaluasi_dan_benchmark_k6.xlsx`](aset/evaluasi_dan_benchmark_k6.xlsx).
 - [`referensi/`](referensi/) — [`daftar_pustaka.md`](referensi/daftar_pustaka.md), [`panduan_instalasi_dan_pengujian.md`](referensi/panduan_instalasi_dan_pengujian.md), [`panduan_jenkins_webhook.md`](referensi/panduan_jenkins_webhook.md), [`skrip_video_demo.md`](referensi/skrip_video_demo.md), dan [`cheat_sheet_demo.md`](referensi/cheat_sheet_demo.md).
 - [`backend/`](backend/) — REST API Python Flask, unit tests, dan `Dockerfile`.

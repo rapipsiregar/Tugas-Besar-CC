@@ -2,7 +2,7 @@
 
 **Topik Terpilih:** Topik 3 — **Reservasi Ruang Rapat & Studio**  
 **Repositori GitHub:** <https://github.com/rapipsiregar/Tugas-Besar-CC>  
-**Antrean Eksekusi TDD (`n` / `all`):** Lihat [`TASKS.md`](TASKS.md)  
+**Antrean Tahapan TDD:** Lihat [`TASKS.md`](TASKS.md)  
 **Sumber Panduan:** `uas_assignment_guide_cloud.pdf` (Dosen Pengampu: CSO)  
 **Target Arsitektur:** Multi-Container Always-On (Nginx Round Robin LB + Frontend Vanilla JS + Scaled Python Backend REST API + Named Volume `room-reservation-data` + Custom Bridge Network `app-net` + Grafana k6 + Jenkins 4-Stage CI/CD)
 
@@ -63,13 +63,13 @@
 - [x] Menyertakan `container_id` di payload JSON **dan** header HTTP `X-Handled-By` pada setiap respons API
 - [x] Menerapkan kode status HTTP akurat: `200`, `201`, `400`, `404`, `409`
 - [x] Membuat unit & integration test lengkap (`backend/tests/test_api.py`) dan menjalankannya hingga lulus 100%
-- [x] Membuat `backend/requirements.txt` (Flask + Gunicorn) dan `backend/Dockerfile` (+ `Dockerfile` root)
+- [x] Membuat `backend/requirements.txt` (Flask + Gunicorn) dan `backend/Dockerfile`
 
 ---
 
 ## ✅ Fase 3 — Frontend UI (HTML, CSS, Vanilla JS `fetch()`)
 
-- [x] Mengikuti standar modern web (`modern-web-guidance`: semantic `<dialog>`, `responsive-table`, accessible `<form>` + `:user-invalid`, `popover="manual"` toast notifications)
+- [x] Mengikuti standar HTML5 semantik & aksesibilitas WCAG 2.2 (native `<dialog>`, tabel responsif `@container`, `<form>` + `:user-invalid`, serta notifikasi `popover="manual"`)
 - [x] Menampilkan panel telemetri Live Load Balancer (`X-Handled-By` Container ID + tombol **Uji Load Balancer 5x Ping**)
 - [x] Menampilkan katalog Ruang Rapat & Studio (`GET /rooms`) dengan filter tipe dan pemilihan ruang cepat
 - [x] Membuat formulir reservasi baru (`POST /reservations`) dengan validasi klien, feedback bentrok jadwal (HTTP 409), dan indikator status
