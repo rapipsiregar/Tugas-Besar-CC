@@ -37,50 +37,9 @@ Aplikasi **RuangKu** menyelesaikan permasalahan pemesanan ruang rapat dan studio
 **2. Halaman Jadwal, Garis Waktu Harian & Tabel Reservasi**
 ![Halaman Garis Waktu Harian dan Tabel Reservasi](aset/preview_ui_jadwal_timeline.png)
 
-### A. Relasi Dua Entitas Data (`rooms` 1 : N `reservations`) & Alur Status
+### A. Relasi Dua Entitas Data (`rooms` 1 : N `reservations`) & Alur Status (*Workflow*)
 
 ![Diagram Relasi 2 Entitas dan Workflow Reservasi](aset/erd_dan_workflow_reservasi.png)
-
-```mermaid
-erDiagram
-    ROOMS ||--o{ RESERVATIONS : "memiliki jadwal (room_id)"
-    ROOMS {
-        int id PK
-        string name
-        string room_type
-        int capacity
-        string location
-        string facilities
-        string status
-    }
-    RESERVATIONS {
-        int id PK
-        int room_id FK
-        string booker_name
-        string booker_unit
-        string purpose
-        string date
-        string start_time
-        string end_time
-        string status
-        string notes
-    }
-```
-
-### B. Alur Validasi Anti Double-Booking & Perubahan Status (*Workflow*)
-```mermaid
-flowchart TD
-    Req["Pengajuan / Ubah Jadwal\n(POST / PUT /reservations)"] --> Val{"Validasi Input &\nKondisi Ruang Available?"}
-    Val -->|"Tidak Valid"| E400["HTTP 400 / 404\nPermintaan Ditolak"]
-    Val -->|"Valid"| Lock["Transaksi SQLite BEGIN IMMEDIATE\nCek irisan jam pada ruang & tanggal sama\nuntuk status aktif (Pending / Confirmed)"]
-    Lock -->|"Terjadi Irisan Jam"| E409["HTTP 409 Conflict\nDouble Booking Ditolak"]
-    Lock -->|"Slot Kosong"| S_Pend["Status: Pending (Menunggu)\nSlot Waktu Terkunci (HTTP 201)"]
-
-    S_Pend -->|"Setujui (PUT)"| S_Conf["Status: Confirmed (Disetujui)\nSlot Waktu Tetap Terkunci"]
-    S_Pend -->|"Batalkan (PUT)"| S_Canc["Status: Cancelled (Dibatalkan)\nSlot Waktu Dilepas & Bisa Dipesan Ulang"]
-    S_Conf -->|"Tandai Selesai (PUT)"| S_Comp["Status: Completed (Selesai)\nRiwayat Pemakaian Tersimpan"]
-    S_Conf -->|"Batalkan (PUT)"| S_Canc
-```
 
 ---
 
@@ -89,19 +48,6 @@ flowchart TD
 Seluruh layanan berjalan secara *always-on* di dalam **Custom Bridge Network (`app-net`)** menggunakan **Embedded DNS Docker (`127.0.0.11`)** tanpa *hardcode IP*:
 
 ![Diagram Arsitektur Multi-Container](aset/arsitektur_sistem.png)
-
-```mermaid
-flowchart LR
-    Client["Browser / Grafana k6"] -->|"HTTP :8080"| Nginx["Nginx Reverse Proxy\n(:8080:80)\nRound Robin + Static UI"]
-    subgraph DockerNet["Docker Custom Bridge Network: app-net"]
-        Nginx -->|"X-Handled-By"| B1["backend-1\nFlask + Gunicorn (:5000)"]
-        Nginx -->|"X-Handled-By"| B2["backend-2\nFlask + Gunicorn (:5000)"]
-        Nginx -->|"X-Handled-By"| BN["backend-N (--scale)\nFlask + Gunicorn (:5000)"]
-        B1 --> Vol[("Named Volume:\nroom-reservation-data\n/app/data/reservations.db")]
-        B2 --> Vol
-        BN --> Vol
-    end
-```
 
 ---
 
@@ -196,14 +142,6 @@ Berkas [`Jenkinsfile`](Jenkinsfile) mengimplementasikan 4 stage deklaratif yang 
 4. **Health Check Verification** — menguji `curl -f` ke `/health` dan `/rooms` serta memverifikasi header `X-Handled-By`.
 
 ![Diagram Alur Otomatisasi CI/CD Jenkins 4 Stages](aset/cicd_pipeline_jenkins.png)
-
-```mermaid
-flowchart LR
-    GH["GitHub Push (main)\nPAT + Webhook"] --> S1["Stage 1:\nCheckout SCM"]
-    S1 --> S2["Stage 2:\nSyntax & Integrity Test"]
-    S2 --> S3["Stage 3:\nBuild & Scale Deploy (=2)"]
-    S3 --> S4["Stage 4:\nHealth Check (curl -f)"]
-```
 
 ---
 
