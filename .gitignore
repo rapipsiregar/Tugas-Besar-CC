@@ -11,3 +11,10 @@ venv/
 .env
 .DS_Store
 Thumbs.db
+
+# Berkas pendukung lokal (tidak di-push ke repositori GitHub)
+/aset/
+/referensi/
+/scripts/
+/TODO.md
+/uas_assignment_guide_cloud.pdf

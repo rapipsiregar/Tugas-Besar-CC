@@ -29,9 +29,31 @@ Aplikasi **RuangKu** menyelesaikan permasalahan pemesanan ruang rapat dan studio
 - **Validasi Anti Double-Booking:** Menggunakan transaksi SQLite `BEGIN IMMEDIATE` untuk mengecek tumpang tindih waktu (`existing.start_time < new.end_time AND existing.end_time > new.start_time`) pada ruangan dan tanggal yang sama untuk status aktif (`Pending`, `Confirmed`).
 - **Alur Status Workflow:** `Pending` → `Confirmed` → `Completed` (atau `Cancelled` dari `Pending`/`Confirmed`, yang otomatis melepas slot waktu agar dapat dipesan ulang).
 
-![Tampilan Antarmuka Web RuangKu](aset/preview_ui_ruangku.png)
-
-![Diagram ERD dan Workflow](aset/erd_dan_workflow_reservasi.png)
+```mermaid
+erDiagram
+    ROOMS ||--o{ RESERVATIONS : "memiliki jadwal (room_id)"
+    ROOMS {
+        int id PK
+        string name
+        string room_type
+        int capacity
+        string location
+        string facilities
+        string status
+    }
+    RESERVATIONS {
+        int id PK
+        int room_id FK
+        string booker_name
+        string booker_unit
+        string purpose
+        string date
+        string start_time
+        string end_time
+        string status
+        string notes
+    }
+```
 
 ---
 
@@ -51,8 +73,6 @@ flowchart LR
         BN --> Vol
     end
 ```
-
-![Diagram Arsitektur Multi-Container](aset/arsitektur_sistem.png)
 
 ---
 
@@ -116,13 +136,12 @@ docker compose restart nginx
 NET_NAME=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' $(docker compose ps -q nginx))
 docker run --rm --network "$NET_NAME" -v "$(pwd)/tests:/tests" grafana/k6 run -e BASE_URL=http://nginx /tests/stress_test.js
 ```
-*(Di Windows PowerShell, tersedia skrip otomatis [`scripts/verify_all.ps1`](scripts/verify_all.ps1).)*
 
 ---
 
 ## 📈 6. Tabel Hasil Benchmark Grafana k6 (1 vs 2 vs 3 Replika)
 
-Skrip [`tests/stress_test.js`](tests/stress_test.js) dijalankan menggunakan kontainer `grafana/k6:latest` langsung di jaringan internal `tubescc_app-net` (`BASE_URL=http://nginx`) dengan profil *ramp-up* hingga **50 Virtual Users selama 60 detik** (~90% beban baca katalog/jadwal + ~10% transaksi tulis `POST → PUT → DELETE` bebas bentrok). Data mentah hasil pengukuran tersimpan di [`aset/k6_results.json`](aset/k6_results.json) dan lembar `4_Benchmark_k6` pada [`aset/evaluasi_dan_benchmark_k6.xlsx`](aset/evaluasi_dan_benchmark_k6.xlsx).
+Skrip [`tests/stress_test.js`](tests/stress_test.js) dijalankan menggunakan kontainer `grafana/k6:latest` langsung di jaringan internal `tubescc_app-net` (`BASE_URL=http://nginx`) dengan profil *ramp-up* hingga **50 Virtual Users selama 60 detik** (~90% beban baca katalog/jadwal + ~10% transaksi tulis `POST → PUT → DELETE` bebas bentrok).
 
 | Skenario Skala | Replika | Peak VUs | Total Requests | Throughput (RPS) | Avg Latency | p(95) Latency | Error Rate | Container IDs (`X-Handled-By`) | Status SLA (`p95 < 300ms` & `err < 1%`) |
 |---|---:|---:|---:|---:|---:|---:|---:|---|---|
@@ -135,8 +154,6 @@ Skrip [`tests/stress_test.js`](tests/stress_test.js) dijalankan menggunakan kont
 - **Penurunan Tail Latency `p(95)`:** Latency `p(95)` turun drastis sebesar **-47,7%** pada 2 replika (`52,01 ms` → `27,18 ms`) dan **-73,9%** pada 3 replika (`13,55 ms`), seluruhnya jauh di bawah batas maksimum **300 ms**.
 - **Optimasi Koneksi Upstream:** Penggunaan `zone backend_zone 64k;` menjaga akurasi Round Robin lintas worker Nginx, sedangkan `keepalive 32;` mencegah habisnya *ephemeral TCP source port* (`TIME_WAIT`) saat menangani > 60.000 request/menit sehingga *error rate* terjaga di **`≤ 0,003%`** (target `< 1%`).
 
-![Perbandingan Empiris Grafana k6 1 vs 2 vs 3 Replika](aset/grafik_k6_perbandingan_replika.png)
-
 ---
 
 ## 🤖 7. Otomatisasi CI/CD Pipeline Jenkins
@@ -147,16 +164,34 @@ Berkas [`Jenkinsfile`](Jenkinsfile) mengimplementasikan 4 stage deklaratif yang 
 3. **Build & Scale Deploy** — menjalankan `docker compose up -d --build --scale backend=2`.
 4. **Health Check Verification** — menguji `curl -f` ke `/health` dan `/rooms` serta memverifikasi header `X-Handled-By`.
 
-![Alur CI/CD Pipeline Jenkins](aset/cicd_pipeline_jenkins.png)
+```mermaid
+flowchart LR
+    GH["GitHub Push (main)\nPAT + Webhook"] --> S1["Stage 1:\nCheckout SCM"]
+    S1 --> S2["Stage 2:\nSyntax & Integrity Test"]
+    S2 --> S3["Stage 3:\nBuild & Scale Deploy (=2)"]
+    S3 --> S4["Stage 4:\nHealth Check (curl -f)"]
+```
 
 ---
 
-## 📁 8. Struktur Proyek, Aset & Referensi
+## 📁 8. Struktur Repositori
 
-- [`TODO.md`](TODO.md) — Daftar tugas terstruktur per fase dan pemetaan rubrik penilaian (100%).
-- [`aset/`](aset/) — Diagram arsitektur, ERD & workflow, diagram CI/CD, preview UI, grafik rubrik, grafik perbandingan empiris k6 ([`grafik_k6_perbandingan_replika.png`](aset/grafik_k6_perbandingan_replika.png)), [`k6_results.json`](aset/k6_results.json), dan workbook [`evaluasi_dan_benchmark_k6.xlsx`](aset/evaluasi_dan_benchmark_k6.xlsx).
-- [`referensi/`](referensi/) — [`daftar_pustaka.md`](referensi/daftar_pustaka.md), [`panduan_instalasi_dan_pengujian.md`](referensi/panduan_instalasi_dan_pengujian.md), [`panduan_jenkins_webhook.md`](referensi/panduan_jenkins_webhook.md), [`skrip_video_demo.md`](referensi/skrip_video_demo.md), dan [`cheat_sheet_demo.md`](referensi/cheat_sheet_demo.md).
-- [`backend/`](backend/) — REST API Python Flask, unit tests, dan `Dockerfile`.
-- [`frontend/`](frontend/) — Antarmuka web HTML5, CSS3, dan Vanilla JS `fetch()`.
-- [`tests/stress_test.js`](tests/stress_test.js) — Skrip stress test Grafana k6.
-- [`scripts/verify_all.ps1`](scripts/verify_all.ps1) — Skrip otomasi verifikasi end-to-end di PowerShell.
+```text
+Tugas-Besar-CC/
+├── backend/
+│   ├── app.py                # REST API Flask + SQLite WAL + Validasi Anti Double-Booking
+│   ├── Dockerfile            # Image kontainer backend Python 3.12-slim + Gunicorn
+│   ├── requirements.txt      # Dependensi Python (Flask, Gunicorn)
+│   └── tests/
+│       └── test_api.py       # Unit & integration test REST API
+├── frontend/
+│   ├── index.html            # Antarmuka web utama (HTML5 Semantik)
+│   ├── styles.css            # Tata letak responsif & Mode Terang/Gelap
+│   └── app.js                # Klien fetch() asinkron & telemetri X-Handled-By
+├── tests/
+│   └── stress_test.js        # Skrip uji beban kerja Grafana k6
+├── nginx.conf                # Konfigurasi Reverse Proxy Layer 7 & Round Robin Upstream
+├── docker-compose.yml        # Definisi layanan, jaringan app-net & volume room-reservation-data
+├── Jenkinsfile               # Pipeline CI/CD deklaratif 4 Stage
+└── README.md                 # Dokumentasi arsitektur, API, instalasi & hasil benchmark k6
+```
