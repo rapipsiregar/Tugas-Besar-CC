@@ -2,8 +2,7 @@
 
 **Topik Terpilih:** Topik 3 — **Reservasi Ruang Rapat & Studio**  
 **Repositori GitHub:** <https://github.com/rapipsiregar/Tugas-Besar-CC>  
-**Antrean Tahapan TDD:** Lihat [`TASKS.md`](TASKS.md)  
-**Sumber Panduan:** `uas_assignment_guide_cloud.pdf` (Dosen Pengampu: CSO)  
+**Sumber Panduan:** [`uas_assignment_guide_cloud.pdf`](uas_assignment_guide_cloud.pdf) (Dosen Pengampu: CSO)  
 **Target Arsitektur:** Multi-Container Always-On (Nginx Round Robin LB + Frontend Vanilla JS + Scaled Python Backend REST API + Named Volume `room-reservation-data` + Custom Bridge Network `app-net` + Grafana k6 + Jenkins 4-Stage CI/CD)
 
 ---
@@ -41,8 +40,8 @@
 - [x] Membuat diagram arsitektur sistem & jaringan (`aset/arsitektur_sistem.png`)
 - [x] Membuat diagram ERD 2 entitas (`rooms` ↔ `reservations`), alur status workflow, & validasi bentrok waktu (`aset/erd_dan_workflow_reservasi.png`)
 - [x] Membuat diagram alur CI/CD 4-stage Jenkins + GitHub Webhook (`aset/cicd_pipeline_jenkins.png`)
-- [x] Membuat grafik distribusi bobot rubrik penilaian (`aset/grafik_rubrik_penilaian.png`)
-- [x] Membuat grafik skema & target uji beban k6 (`aset/grafik_k6_template_dan_target.png`)
+- [x] Membuat grafik distribusi bobot rubrik penilaian ([`aset/grafik_rubrik_penilaian.png`](aset/grafik_rubrik_penilaian.png))
+- [x] Membuat grafik hasil perbandingan empiris uji beban k6 ([`aset/grafik_k6_perbandingan_replika.png`](aset/grafik_k6_perbandingan_replika.png))
 - [x] Membuat workbook Excel terstruktur (`aset/evaluasi_dan_benchmark_k6.xlsx`) berisi 5 sheet: Rubrik, To-Do List, Spesifikasi API, Tabel Benchmark k6 (berformula PASS/FAIL), dan Pembagian Tugas Tim
 - [x] Membuat folder `referensi/` berisi `daftar_pustaka.md`, `panduan_instalasi_dan_pengujian.md`, `panduan_jenkins_webhook.md`, dan `skrip_video_demo.md`
 
@@ -86,7 +85,7 @@
   - [x] Layanan `backend` (tanpa host `ports:`, hanya `expose: ["5000"]` agar siap `--scale backend=N`)
   - [x] Custom Bridge Network `app-net` (`driver: bridge`)
   - [x] Named Volume `room-reservation-data` (`volumes: room-reservation-data:`)
-- [x] Menjalankan verifikasi build & scale: `docker compose up -d --build --scale backend=2` dan memverifikasi isolasi `app-net` + `room-reservation-data` (`tests/test_docker_stack.py` PASS)
+- [x] Menjalankan verifikasi build & scale: `docker compose up -d --build --scale backend=2` serta memverifikasi isolasi `app-net`, persistensi `room-reservation-data`, dan rotasi `X-Handled-By`
 
 ---
 
