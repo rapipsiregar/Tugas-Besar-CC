@@ -106,7 +106,13 @@
     announcer: document.getElementById("aria-live-announcer"),
   };
 
-  const todayIso = () => new Date().toISOString().slice(0, 10);
+  // Pakai waktu lokal: toISOString() berbasis UTC, sehingga pukul 00.00-07.00 WIB masih tanggal kemarin.
+  const todayIso = () => {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${now.getFullYear()}-${month}-${day}`;
+  };
 
   const escapeHtml = (str) =>
     String(str ?? "")
@@ -947,7 +953,9 @@
     els.resBorrower.value = "";
     els.resOrg.value = "";
     els.resPurpose.value = "";
-    els.resDate.value = state.resDateFilter || todayIso();
+    const today = todayIso();
+    els.resDate.min = today;
+    els.resDate.value = state.resDateFilter > today ? state.resDateFilter : today;
     els.resStart.value = "09:00";
     els.resEnd.value = "10:30";
     els.resNotes.value = "";
@@ -968,6 +976,9 @@
     els.resBorrower.value = res.booker_name;
     els.resOrg.value = res.booker_unit;
     els.resPurpose.value = res.purpose;
+    // Reservasi lama tetap bisa diedit: batasnya tanggal asli, bukan hari ini.
+    const today = todayIso();
+    els.resDate.min = res.date < today ? res.date : today;
     els.resDate.value = res.date;
     els.resStart.value = res.start_time;
     els.resEnd.value = res.end_time;
