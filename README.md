@@ -1,179 +1,204 @@
-# 🏢 RuangKu — Sistem Reservasi Ruang Rapat & Studio
+<div align="center">
 
-**Tugas Besar Akhir Semester (UAS) — Cloud Computing & Containerization**  
-**Topik Studi Kasus Terpilih:** Topik 3 — **Reservasi Ruang Rapat & Studio**  
-**Repositori GitHub:** <https://github.com/rapipsiregar/Tugas-Besar-CC>
+# RuangKu
 
----
+**Reservasi ruang rapat dan studio kampus, tanpa jadwal bentrok.**
 
-## 👥 1. Identitas Kelompok & Pembagian Peran
+REST API Flask yang bisa di-scale di belakang Nginx, dengan data yang tetap utuh saat kontainernya dihapus.
 
-> **Catatan Kolaborasi Git:** Setiap anggota kelompok memiliki tanggung jawab peran di bawah ini beserta riwayat `git commit` yang relevan pada branch `main`.
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![Flask](https://img.shields.io/badge/Flask-3.1-000000?logo=flask&logoColor=white)
+![Nginx](https://img.shields.io/badge/Nginx-1.27-009639?logo=nginx&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-WAL-003B57?logo=sqlite&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-| No | Nama Mahasiswa | NIM | Peran Utama | Tanggung Jawab |
-|---:|---|---|---|---|
-| 1 | **Rafhan Mazaya Fathurrahman** | `101012300238` | **Backend Engineer** | REST API Python Flask, SQLite WAL, relasi `rooms` ↔ `reservations`, validasi anti *double-booking* (`409 Conflict`), `GET /health`, header `X-Handled-By`, unit test |
-| 2 | **Zahra Talitha Putri** | `101012300192` | **Frontend Engineer** | Antarmuka web responsif (HTML5, CSS3, Vanilla JS `fetch()` asinkron), katalog ruang, form reservasi, tabel status workflow, modal edit/hapus, telemetri LB |
-| 3 | **Rafif Riqullah Siregar** | `101012300320` | **Docker, Nginx & k6 Engineer** | `backend/Dockerfile`, `docker-compose.yml` (`app-net` & Named Volume `room-reservation-data`), `nginx.conf` Round Robin, skrip `tests/stress_test.js` & analisis benchmark k6 |
-| 4 | **Clara Novita Fitriani** | `101012330008` | **Jenkins CI/CD & Dokumentasi** | `Jenkinsfile` (4 stages), integrasi GitHub PAT & Webhook, uji *Data Immunity*, `README.md`, aset diagram/referensi, dan video demo 6–8 menit |
+[Mulai cepat](#mulai-cepat) · [Arsitektur](#arsitektur) · [API](#api) · [Benchmark](#benchmark) · [CI/CD](#cicd) · [Tim](#tim)
 
----
+<img src="aset/preview_ui_jadwal_timeline.png" alt="Halaman jadwal RuangKu dengan garis waktu harian dan tabel reservasi" width="820">
 
-## 🎯 2. Ringkasan Topik & Alur Bisnis
+</div>
 
-Aplikasi **RuangKu** menyelesaikan permasalahan pemesanan ruang rapat dan studio secara terpusat dengan **validasi jadwal atomik** guna mencegah bentrok waktu (*double booking*), dilengkapi relasi dua entitas dan alur perubahan status (*workflow*):
+## Fitur
 
-- **Relasi 2 Entitas (`1 : N`):**
-  1. `rooms`: Katalog ruang rapat & studio (`id`, `name`, `room_type`, `capacity`, `location`, `facilities`, `status`).
-  2. `reservations`: Transaksi pemesanan ruang (`id`, `room_id` FK → `rooms.id`, `booker_name`, `booker_unit`, `purpose`, `date`, `start_time`, `end_time`, `status`, `notes`).
-- **Validasi Anti Double-Booking:** Menggunakan transaksi SQLite `BEGIN IMMEDIATE` untuk mengecek tumpang tindih waktu (`existing.start_time < new.end_time AND existing.end_time > new.start_time`) pada ruangan dan tanggal yang sama untuk status aktif (`Pending`, `Confirmed`).
-- **Alur Status Workflow:** `Pending` (*Menunggu*) → `Confirmed` (*Disetujui*) → `Completed` (*Selesai*), atau `Cancelled` (*Dibatalkan* dari `Pending`/`Confirmed`, yang otomatis melepas kuncian slot waktu agar jam tersebut dapat dipesan ulang).
+- **Anti double-booking.** Pengecekan dan penyimpanan jadwal terjadi dalam satu transaksi, sehingga dua orang tidak bisa memesan slot yang sama walaupun dilayani replika berbeda.
+- **Alur persetujuan.** Reservasi berjalan dari menunggu, disetujui, hingga selesai. Slot yang dibatalkan langsung bisa dipesan lagi.
+- **Garis waktu harian.** Pemakaian semua ruang terlihat dalam satu layar, lengkap dengan pencarian, filter, dan mode gelap.
+- **Horizontal scaling.** Jumlah backend diatur lewat `--scale`, dan setiap respons menyebutkan kontainer yang melayaninya.
+- **Tanpa framework frontend.** Hanya HTML, CSS, dan JavaScript.
 
-### Pratinjau Antarmuka Web (`http://localhost:8080`)
+<details>
+<summary>Lihat halaman katalog ruang</summary>
+<br>
+<img src="aset/preview_ui_ruangku.png" alt="Halaman katalog ruang rapat dan studio" width="820">
+</details>
 
-**1. Halaman Katalog Ruang & Studio**
-![Halaman Katalog Ruang dan Studio](aset/preview_ui_ruangku.png)
+## Mulai cepat
 
-**2. Halaman Jadwal, Garis Waktu Harian & Tabel Reservasi**
-![Halaman Garis Waktu Harian dan Tabel Reservasi](aset/preview_ui_jadwal_timeline.png)
+Yang dibutuhkan hanya Docker dengan Compose v2 dan port `8080` yang kosong.
 
-### A. Relasi Dua Entitas Data (`rooms` 1 : N `reservations`) & Alur Status (*Workflow*)
-
-![Diagram Relasi 2 Entitas dan Workflow Reservasi](aset/erd_dan_workflow_reservasi.png)
-
----
-
-## 🏗️ 3. Arsitektur Jaringan, Load Balancing & Volume
-
-Seluruh layanan berjalan secara *always-on* di dalam **Custom Bridge Network (`app-net`)** menggunakan **Embedded DNS Docker (`127.0.0.11`)** tanpa *hardcode IP*:
-
-![Diagram Arsitektur Multi-Container](aset/arsitektur_sistem.png)
-
----
-
-## 🔌 4. Daftar Endpoint REST API
-
-Setiap respons API menyertakan field JSON `container_id` dan HTTP header **`X-Handled-By`** yang berisi ID kontainer backend penjawab.
-
-| Method | Endpoint | Deskripsi | Kode Status HTTP |
-|---|---|---|---|
-| `GET` | `/health` | Status kesehatan backend, koneksi SQLite, jumlah data & `container_id` | `200`, `503` |
-| `GET` | `/rooms` | Daftar seluruh ruang rapat & studio (mendukung `?type=` & `?status=`) | `200`, `400` |
-| `GET` | `/rooms/{id}` | Detail ruangan beserta jadwal aktif mendatang | `200`, `404` |
-| `POST` | `/rooms` | Menambahkan data ruang rapat/studio baru | `201`, `400`, `409` |
-| `GET` | `/reservations` | Daftar reservasi tergabung nama ruang (`?room_id=`, `?date=`, `?status=`, `?q=`) | `200`, `400` |
-| `GET` | `/reservations/{id}` | Detail satu reservasi | `200`, `404` |
-| `POST` | `/reservations` | Membuat reservasi baru dengan validasi input & cek *double booking* | `201`, `400`, `404`, `409` |
-| `PUT` / `PATCH` | `/reservations/{id}` | Mengubah jadwal (cek bentrok) dan/atau status workflow | `200`, `400`, `404`, `409` |
-| `DELETE` | `/reservations/{id}` | Menghapus data reservasi | `200`, `404` |
-
----
-
-## 🚀 5. Panduan Instalasi & Pengujian Lokal
-
-### A. Menjalankan Klaster Multi-Container (2 Replika)
 ```bash
 git clone https://github.com/rapipsiregar/Tugas-Besar-CC.git
 cd Tugas-Besar-CC
-
 docker compose up -d --build --scale backend=2
-docker compose ps
 ```
-Akses aplikasi web di **<http://localhost:8080>**.
 
-### B. Pembuktian Distribusi Beban Nginx (`X-Handled-By`)
+Buka <http://localhost:8080>. Enam ruang contoh sudah tersedia.
+
 ```bash
-for i in {1..6}; do
-  curl -s -D - http://localhost:8080/health -o /dev/null | grep -i X-Handled-By
-done
+docker compose down      # berhenti, data tetap tersimpan
+docker compose down -v   # berhenti dan hapus seluruh data
 ```
-*(Header `X-Handled-By` juga dapat diamati langsung melalui tab **Network → Response Headers** pada Browser DevTools saat berinteraksi di antarmuka web.)*
 
-### C. Uji Ketahanan Data (*Data Immunity*)
+## Arsitektur
+
+![Arsitektur multi-container RuangKu](aset/arsitektur_sistem.png)
+
+Hanya Nginx yang membuka port ke host. Nginx menyajikan frontend dan membagi request API secara round robin ke replika `backend` melalui DNS internal Docker di jaringan `app-net`. Semua replika memakai satu database SQLite di named volume `room-reservation-data`.
+
+Beberapa keputusan desain:
+
+| Keputusan | Alasan |
+|---|---|
+| `BEGIN IMMEDIATE` untuk setiap penulisan | Kunci tulis diambil sebelum cek bentrok, sehingga tidak ada celah antara mengecek dan menyimpan. |
+| Mode WAL dengan `synchronous=NORMAL` | Pembaca tidak terhalang penulis, dan commit tidak menunggu `fsync`. Database [aman dari korupsi](https://www.sqlite.org/pragma.html#pragma_synchronous), tetapi transaksi terakhir bisa hilang jika listrik padam. |
+| Satu koneksi idle per proses Gunicorn | SQLite melakukan checkpoint dan menghapus WAL [saat koneksi terakhir ditutup](https://www.sqlite.org/wal.html). Koneksi ini mencegahnya terjadi di setiap request. |
+| Keep-alive Gunicorn 75 detik | Lebih panjang dari batas idle 60 detik di Nginx, sehingga koneksi tidak diputus dari sisi backend lebih dulu. |
+
+### Model data
+
+![Relasi rooms dan reservations beserta alur status](aset/erd_dan_workflow_reservasi.png)
+
+## API
+
+Semua respons API memuat field `container_id` dan header `X-Handled-By`.
+
+| Method | Endpoint | Keterangan |
+|---|---|---|
+| `GET` | `/health` | Status backend dan database |
+| `GET` | `/rooms` | Daftar ruang. Filter: `type`, `status` |
+| `POST` | `/rooms` | Tambah ruang |
+| `GET` | `/rooms/{id}` | Detail ruang dan jadwal aktifnya |
+| `GET` | `/reservations` | Daftar reservasi. Filter: `room_id`, `date`, `status`, `q` |
+| `POST` | `/reservations` | Buat reservasi |
+| `GET` | `/reservations/{id}` | Detail reservasi |
+| `PUT` `PATCH` | `/reservations/{id}` | Ubah jadwal atau status |
+| `DELETE` | `/reservations/{id}` | Hapus reservasi |
+
 ```bash
-# 1. Hapus paksa seluruh kontainer backend
+curl -X POST http://localhost:8080/reservations \
+  -H "Content-Type: application/json" \
+  -d '{
+    "room_id": 1,
+    "booker_name": "Budi",
+    "booker_unit": "Himpunan Mahasiswa",
+    "purpose": "Rapat mingguan",
+    "date": "2030-01-15",
+    "start_time": "09:00",
+    "end_time": "11:00"
+  }'
+```
+
+Kirim perintah yang sama sekali lagi, dan API membalas `409` beserta jadwal yang bentrok.
+
+<details>
+<summary>Kode status dan aturan validasi</summary>
+<br>
+
+| Kode | Arti |
+|---|---|
+| `200` `201` | Berhasil, atau data berhasil dibuat |
+| `400` | Input tidak valid, ruang sedang maintenance, atau perubahan status tidak diizinkan |
+| `404` | Data tidak ditemukan |
+| `409` | Jadwal bentrok, atau nama ruang sudah dipakai |
+| `503` | Database sedang sibuk atau tidak tersedia |
+
+- Tanggal memakai format `YYYY-MM-DD` dan tidak boleh di masa lampau menurut WIB.
+- Jam memakai format 24 jam `HH:MM`, dan jam selesai harus setelah jam mulai.
+- `room_id` dan `capacity` harus bilangan bulat.
+- Perubahan status yang diizinkan: `Pending` → `Confirmed` → `Completed`. `Pending` dan `Confirmed` juga bisa menjadi `Cancelled`.
+
+</details>
+
+## Benchmark
+
+Diuji dengan [Grafana k6](https://grafana.com/docs/k6/latest/) selama 60 detik per skenario, naik bertahap sampai 50 virtual user, dengan campuran operasi baca dan tulis.
+
+| Replika | Throughput | Latency rata-rata | Latency p(95) | Error |
+|---:|---:|---:|---:|---:|
+| 1 | 1.177,86 req/s | 13,58 ms | 35,95 ms | 0% |
+| 2 | 1.550,48 req/s | 6,60 ms | 16,86 ms | 0% |
+| 3 | **1.639,37 req/s** | **5,38 ms** | **14,13 ms** | 0% |
+
+![Grafik throughput dan latency untuk 1, 2, dan 3 replika](aset/grafik_k6_perbandingan_replika.png)
+
+Semua skenario memenuhi target p(95) di bawah 300 ms dan error di bawah 1%. Replika kedua memberi kenaikan terbesar, yaitu 31,6%. Replika ketiga hanya menambah 5,7% lagi, kemungkinan karena k6 dan semua kontainer berbagi CPU yang sama, sedangkan SQLite hanya mengizinkan satu penulis pada satu waktu.
+
+Pengujian dilakukan sekali per skenario di laptop Intel Core i5-10300H, jadi hasil di mesin lain akan berbeda. Data mentahnya ada di [`aset/k6_results.json`](aset/k6_results.json).
+
+<details>
+<summary>Jalankan sendiri</summary>
+<br>
+
+```bash
+docker compose up -d --scale backend=3 --wait   # ganti dengan 1, 2, atau 3
+docker compose restart nginx
+
+docker run --rm --network tubescc_app-net -v "$PWD/tests:/tests:ro" \
+  grafana/k6 run -e BASE_URL=http://nginx /tests/stress_test.js
+```
+
+</details>
+
+## Pengujian
+
+**Unit test**
+
+```bash
+docker compose exec backend python -m unittest discover -s tests -v
+```
+
+**Load balancing.** ID kontainer yang muncul harus bergantian:
+
+```bash
+for i in {1..6}; do curl -s -D - -o /dev/null http://localhost:8080/health | grep -i x-handled-by; done
+```
+
+**Ketahanan data.** Hapus paksa semua backend, jalankan lagi, dan reservasi tetap ada:
+
+```bash
 docker rm -f $(docker compose ps -q backend)
-
-# 2. Jalankan ulang klaster backend
-docker compose up -d --scale backend=2
+docker compose up -d --scale backend=2 --wait
 docker compose restart nginx
-
-# 3. Verifikasi data reservasi tetap utuh di Named Volume room-reservation-data
-curl -s http://localhost:8080/reservations
+curl http://localhost:8080/reservations
 ```
 
-### D. Menjalankan Stress Test Grafana k6 (`tests/stress_test.js`)
-```bash
-# Contoh untuk N = 1, 2, atau 3 replika:
-docker compose up -d --scale backend=3
-docker compose restart nginx
+## CI/CD
 
-NET_NAME=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' $(docker compose ps -q nginx))
-docker run --rm --network "$NET_NAME" -v "$(pwd)/tests:/tests" grafana/k6 run -e BASE_URL=http://nginx /tests/stress_test.js
-```
+![Alur pipeline Jenkins](aset/cicd_pipeline_jenkins.png)
 
----
+[`Jenkinsfile`](Jenkinsfile) berisi empat stage: checkout, pengecekan sintaks dan konfigurasi, build dan deploy dua replika, lalu health check lewat Nginx. Pipeline berhenti begitu satu stage gagal.
 
-## 📈 6. Tabel Hasil Benchmark Grafana k6 (1 vs 2 vs 3 Replika)
+Agar berjalan otomatis setiap push ke `main`, buat job Pipeline dari repositori ini, aktifkan **GitHub hook trigger for GITScm polling**, lalu arahkan webhook GitHub ke `https://<alamat-jenkins>/github-webhook/`. Jalankan Jenkins di port selain `8080`, karena port itu dipakai aplikasi.
 
-Skrip [`tests/stress_test.js`](tests/stress_test.js) dijalankan menggunakan kontainer `grafana/k6:latest` langsung di jaringan internal `tubescc_app-net` (`BASE_URL=http://nginx`) dengan profil *ramp-up* hingga **50 Virtual Users selama 60 detik** (~90% beban baca katalog/jadwal + ~10% transaksi tulis `POST → PUT → DELETE` bebas bentrok). Data lengkap hasil pengukuran tersimpan pada [`aset/k6_results.json`](aset/k6_results.json) dan workbook [`aset/evaluasi_dan_benchmark_k6.xlsx`](aset/evaluasi_dan_benchmark_k6.xlsx).
-
-| Skenario Skala | Replika | Peak VUs | Total Requests | Throughput (RPS) | Avg Latency | p(95) Latency | Error Rate | Container IDs (`X-Handled-By`) | Status SLA (`p95 < 300ms` & `err < 1%`) |
-|---|---:|---:|---:|---:|---:|---:|---:|---|---|
-| **Baseline** | `1` | 50 | 62,459 | **1,040.68 req/s** | 17.45 ms | **52.01 ms** | **0.003%** | `c9012b11b701` | **PASS** |
-| **Scale-Out (+35.5% RPS)** | `2` | 50 | 84,647 | **1,409.74 req/s** | 8.85 ms | **27.18 ms** | **0.002%** | `c9012b11b701`, `da5e7b4bee71` | **PASS** |
-| **Scale-Out (+57.8% RPS)** | `3` | 50 | 98,573 | **1,641.98 req/s** | 5.44 ms | **13.55 ms** | **0.002%** | `5bf42961c288`, `c9012b11b701`, `da5e7b4bee71` | **PASS** |
-
-### Analisis Empiris Horizontal Scaling
-- **Peningkatan Throughput:** Penambahan dari **1 → 2 replika** meningkatkan throughput sebesar **+35,5%** (`1.040,68` → `1.409,74 RPS`), dan penambahan ke **3 replika** meningkatkan throughput sebesar **+57,8%** (`1.641,98 RPS`, hampir 98.600 request dalam 60 detik).
-- **Penurunan Tail Latency `p(95)`:** Latency `p(95)` turun drastis sebesar **-47,7%** pada 2 replika (`52,01 ms` → `27,18 ms`) dan **-73,9%** pada 3 replika (`13,55 ms`), seluruhnya jauh di bawah batas maksimum **300 ms**.
-- **Optimasi Koneksi Upstream:** Penggunaan `zone backend_zone 64k;` menjaga akurasi Round Robin lintas worker Nginx, sedangkan `keepalive 32;` mencegah habisnya *ephemeral TCP source port* (`TIME_WAIT`) saat menangani > 60.000 request/menit sehingga *error rate* terjaga di **`≤ 0,003%`** (target `< 1%`).
-
-![Grafik Perbandingan Empiris Grafana k6 1 vs 2 vs 3 Replika](aset/grafik_k6_perbandingan_replika.png)
-
----
-
-## 🤖 7. Otomatisasi CI/CD Pipeline Jenkins
-
-Berkas [`Jenkinsfile`](Jenkinsfile) mengimplementasikan 4 stage deklaratif yang dipicu otomatis melalui **GitHub Webhook** dan **Personal Access Token (PAT)** saat `git push` ke branch `main`:
-1. **Checkout SCM** — menarik kode sumber terbaru dari GitHub.
-2. **Syntax & Integrity Test** — menjalankan `python3 -m py_compile`, `unittest`, dan `docker compose config -q`.
-3. **Build & Scale Deploy** — menjalankan `docker compose up -d --build --scale backend=2`.
-4. **Health Check Verification** — menguji `curl -f` ke `/health` dan `/rooms` serta memverifikasi header `X-Handled-By`.
-
-![Diagram Alur Otomatisasi CI/CD Jenkins 4 Stages](aset/cicd_pipeline_jenkins.png)
-
----
-
-## 📁 8. Struktur Repositori
+## Struktur proyek
 
 ```text
-Tugas-Besar-CC/
-├── aset/                     # Gambar pratinjau UI, diagram arsitektur/ERD/CI-CD, grafik & data hasil k6
-├── backend/
-│   ├── app.py                # REST API Flask + SQLite WAL + Validasi Anti Double-Booking
-│   ├── Dockerfile            # Image kontainer backend Python 3.12-slim + Gunicorn
-│   ├── requirements.txt      # Dependensi Python (Flask, Gunicorn)
-│   └── tests/
-│       └── test_api.py       # Unit & integration test REST API
-├── frontend/
-│   ├── index.html            # Antarmuka web utama (HTML5 Semantik)
-│   ├── styles.css            # Tata letak responsif, Garis Waktu Harian & Mode Terang/Gelap
-│   └── app.js                # Klien fetch() asinkron
-├── tests/
-│   └── stress_test.js        # Skrip uji beban kerja Grafana k6
-├── nginx.conf                # Konfigurasi Reverse Proxy Layer 7 & Round Robin Upstream
-├── docker-compose.yml        # Definisi layanan, jaringan app-net & volume room-reservation-data
-├── Jenkinsfile               # Pipeline CI/CD deklaratif 4 Stage
-└── README.md                 # Dokumentasi arsitektur, API, instalasi & hasil benchmark k6
+├── backend/             REST API Flask, Dockerfile, dan unit test
+├── frontend/            HTML, CSS, dan JavaScript
+├── tests/               Skrip beban k6
+├── aset/                Diagram, screenshot, dan hasil benchmark
+├── docker-compose.yml   Layanan, jaringan, dan volume
+├── nginx.conf           Reverse proxy dan load balancer
+└── Jenkinsfile          Pipeline CI/CD
 ```
 
----
+## Tim
 
-## 📚 9. Referensi Utama
+| Nama | NIM | Peran |
+|---|---|---|
+| Rafhan Mazaya Fathurrahman | 101012300238 | Backend |
+| Zahra Talitha Putri | 101012300192 | Frontend |
+| Rafif Riqullah Siregar | 101012300320 | Docker, Nginx, dan k6 |
+| Clara Novita Fitriani | 101012330008 | Jenkins CI/CD dan dokumentasi |
 
-1. Docker Docs — *Compose Networking, Embedded DNS (`127.0.0.11`) & Named Volumes* (<https://docs.docker.com/compose/>)
-2. NGINX Admin Guide — *HTTP Load Balancing, Shared Upstream Zone & Reverse Proxy* (<https://docs.nginx.com/nginx/admin-guide/load-balancer/http-load-balancer/>)
-3. Pallets Projects & SQLite — *Flask 3.x REST API & SQLite Write-Ahead Logging (WAL)* (<https://www.sqlite.org/wal.html>)
-4. Grafana Labs — *Grafana k6 Load Testing Thresholds & Stages* (<https://grafana.com/docs/k6/latest/>)
-5. Jenkins Project — *Declarative Pipeline Syntax & GitHub Webhook Integration* (<https://www.jenkins.io/doc/book/pipeline/syntax/>)
+Tugas Besar UAS Cloud Computing & Containerization, Topik 3: Reservasi Ruang Rapat & Studio.
