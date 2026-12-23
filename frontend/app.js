@@ -158,7 +158,7 @@
    * Progressive Enhancement Fallbacks (Popover & Dialog)
    * --------------------------------------------------------------- */
   if (!Object.hasOwn(HTMLElement.prototype, "popover")) {
-    import("https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js").catch(() => {});
+    import("https://unpkg.com/@oddbird/popover-polyfill@0.7.3/dist/popover.min.js").catch(() => {});
   }
 
   if (!("closedBy" in HTMLDialogElement.prototype)) {
