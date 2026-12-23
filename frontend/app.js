@@ -374,6 +374,7 @@
   const humanizeError = (status, data, fallbackMsg) => {
     const raw = String(data?.error || "");
     if (!raw) return fallbackMsg;
+    if (data.timedOut) return raw;
     if (status === 409 && data?.conflict) {
       const c = data.conflict;
       return `Jadwal tersebut sudah terisi pukul ${c.start_time} - ${c.end_time} oleh ${c.booker_name} (${c.purpose}). Silakan pilih jam atau ruangan lain.`;
@@ -385,6 +386,9 @@
     return fallbackMsg;
   };
 
+  // Lebih lama dari antrean database di backend (10 detik), agar proses yang masih berjalan tidak terputus.
+  const REQUEST_TIMEOUT_MS = 15000;
+
   const apiFetch = async (url, options = {}) => {
     try {
       const resp = await fetch(url, {
@@ -392,11 +396,23 @@
           "Content-Type": "application/json",
           ...(options.headers || {}),
         },
+        // Browser tanpa AbortSignal.timeout tetap berjalan, hanya tanpa batas waktu.
+        signal: AbortSignal.timeout?.(REQUEST_TIMEOUT_MS),
         ...options,
       });
-      const data = await resp.json().catch(() => ({}));
+      const data = await resp.json().catch((err) => {
+        if (err.name === "TimeoutError") throw err;
+        return {};
+      });
       return { ok: resp.ok, status: resp.status, data };
-    } catch (_) {
+    } catch (err) {
+      if (err.name === "TimeoutError") {
+        // Perubahan data bisa saja sudah diproses server walau jawabannya terlambat.
+        const error = options.method
+          ? "Server terlalu lama menjawab. Perubahan mungkin sudah tersimpan, jadi segarkan dan periksa dulu sebelum mengirim ulang."
+          : "Server terlalu lama menjawab. Silakan coba beberapa saat lagi.";
+        return { ok: false, status: 0, data: { timedOut: true, error } };
+      }
       return {
         ok: false,
         status: 0,
@@ -867,7 +883,11 @@
       state.rooms = roomsRes.data.rooms;
       state.loadError = null;
     } else {
-      state.loadError = "Daftar ruangan belum dapat dimuat saat ini.";
+      state.loadError = humanizeError(
+        roomsRes.status,
+        roomsRes.data,
+        "Daftar ruangan belum dapat dimuat saat ini."
+      );
     }
 
     if (resListRes.ok && Array.isArray(resListRes.data.reservations)) {
@@ -876,7 +896,12 @@
 
     renderAll();
     if (showNotice) {
-      showToast("Daftar ruang dan jadwal peminjaman telah diperbarui.", "info");
+      const failed = [roomsRes, resListRes].find((r) => !r.ok);
+      if (failed) {
+        showToast(humanizeError(failed.status, failed.data, "Jadwal belum dapat diperbarui saat ini."), "error");
+      } else {
+        showToast("Daftar ruang dan jadwal peminjaman telah diperbarui.", "info");
+      }
     }
   };
 
@@ -895,7 +920,13 @@
     els.roomDetailUpcoming.innerHTML = '<p class="upcoming-empty">Memuat jadwal ruangan...</p>';
     els.roomDetailDialog.showModal();
 
-    const { ok, data } = await apiFetch(`/rooms/${room.id}`);
+    const { ok, status, data } = await apiFetch(`/rooms/${room.id}`);
+    if (!ok) {
+      const message = humanizeError(status, data, "Jadwal ruangan belum dapat dimuat saat ini.");
+      els.roomDetailCount.textContent = "-";
+      els.roomDetailUpcoming.innerHTML = `<p class="upcoming-empty">${escapeHtml(message)}</p>`;
+      return;
+    }
     const upcoming = ok && data.room ? data.room.upcoming_reservations || [] : [];
     els.roomDetailCount.textContent = `${upcoming.length} jadwal`;
 
