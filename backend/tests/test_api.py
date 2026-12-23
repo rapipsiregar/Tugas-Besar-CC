@@ -1,11 +1,19 @@
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta
+from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from app import create_app
+from app import WIB, create_app, open_connection, today_wib
+
+
+def future_date(days):
+    """Tanggal relatif terhadap hari ini agar test tidak kedaluwarsa."""
+    return (datetime.now(WIB) + timedelta(days=days)).strftime("%Y-%m-%d")
 
 
 class ReservationAPITestCase(unittest.TestCase):
@@ -46,7 +54,7 @@ class ReservationAPITestCase(unittest.TestCase):
             "booker_name": "Rafif Siregar",
             "booker_unit": "Lab Cloud",
             "purpose": "Rapat Arsitektur Docker",
-            "date": "2026-12-25",
+            "date": future_date(1),
             "start_time": "09:00",
             "end_time": "11:00",
         }
@@ -74,7 +82,7 @@ class ReservationAPITestCase(unittest.TestCase):
                 "booker_name": "A",
                 "booker_unit": "B",
                 "purpose": "C",
-                "date": "2026-12-25",
+                "date": future_date(1),
                 "start_time": "14:00",
                 "end_time": "13:00",
             },
@@ -88,7 +96,7 @@ class ReservationAPITestCase(unittest.TestCase):
                 "booker_name": "A",
                 "booker_unit": "B",
                 "purpose": "C",
-                "date": "2026-12-25",
+                "date": future_date(1),
                 "start_time": "13:00",
                 "end_time": "14:00",
             },
@@ -103,7 +111,7 @@ class ReservationAPITestCase(unittest.TestCase):
                 "booker_name": "Andi",
                 "booker_unit": "UKM Media",
                 "purpose": "Rekaman Podcast",
-                "date": "2026-12-26",
+                "date": future_date(2),
                 "start_time": "13:00",
                 "end_time": "15:00",
             },
@@ -131,7 +139,7 @@ class ReservationAPITestCase(unittest.TestCase):
                 "booker_name": "Dewi",
                 "booker_unit": "Himpunan",
                 "purpose": "Podcast Episode 2",
-                "date": "2026-12-26",
+                "date": future_date(2),
                 "start_time": "13:00",
                 "end_time": "15:00",
             },
@@ -146,7 +154,7 @@ class ReservationAPITestCase(unittest.TestCase):
                 "booker_name": "Nadia",
                 "booker_unit": "Tim Riset",
                 "purpose": "Sprint Review",
-                "date": "2026-12-27",
+                "date": future_date(3),
                 "start_time": "08:00",
                 "end_time": "09:30",
             },
@@ -173,7 +181,7 @@ class ReservationAPITestCase(unittest.TestCase):
                 "booker_name": None,
                 "booker_unit": "Lab Cloud",
                 "purpose": "Uji Null",
-                "date": "2026-12-28",
+                "date": future_date(4),
                 "start_time": "09:00",
                 "end_time": "10:00",
             },
@@ -190,7 +198,7 @@ class ReservationAPITestCase(unittest.TestCase):
                 "booker_name": "Clara Novita",
                 "booker_unit": "Tim QA",
                 "purpose": "Normalisasi Jam",
-                "date": "2026-12-28",
+                "date": future_date(4),
                 "start_time": "9:00",
                 "end_time": "10:30",
                 "notes": None,
@@ -209,7 +217,7 @@ class ReservationAPITestCase(unittest.TestCase):
                 "booker_name": "Zahra",
                 "booker_unit": "Frontend",
                 "purpose": "Cek Bentrok Normalisasi",
-                "date": "2026-12-28",
+                "date": future_date(4),
                 "start_time": "09:30",
                 "end_time": "11:00",
             },
@@ -253,7 +261,7 @@ class ReservationAPITestCase(unittest.TestCase):
                 "booker_name": "Rafhan",
                 "booker_unit": "Backend",
                 "purpose": "Uji Maintenance",
-                "date": "2026-12-29",
+                "date": future_date(5),
                 "start_time": "08:00",
                 "end_time": "09:00",
             },
@@ -268,7 +276,7 @@ class ReservationAPITestCase(unittest.TestCase):
                 "booker_name": "Pemesan Satu",
                 "booker_unit": "Unit A",
                 "purpose": "Sesi Pagi",
-                "date": "2026-12-29",
+                "date": future_date(5),
                 "start_time": "08:00",
                 "end_time": "10:00",
             },
@@ -280,7 +288,7 @@ class ReservationAPITestCase(unittest.TestCase):
                 "booker_name": "Pemesan Dua",
                 "booker_unit": "Unit B",
                 "purpose": "Sesi Siang",
-                "date": "2026-12-29",
+                "date": future_date(5),
                 "start_time": "10:00",
                 "end_time": "12:00",
             },
@@ -293,7 +301,7 @@ class ReservationAPITestCase(unittest.TestCase):
         self.assertEqual(resched_conflict.status_code, 409)
 
         # Filters: q, room_id, date, status, plus invalid filter -> 400
-        filtered = self.client.get("/reservations?room_id=1&date=2026-12-29&q=Siang")
+        filtered = self.client.get(f"/reservations?room_id=1&date={future_date(5)}&q=Siang")
         self.assertEqual(filtered.status_code, 200)
         self.assertEqual(filtered.get_json()["count"], 1)
         self.assertEqual(filtered.get_json()["reservations"][0]["id"], r2["id"])
@@ -301,6 +309,86 @@ class ReservationAPITestCase(unittest.TestCase):
         bad_filter = self.client.get("/reservations?status=InvalidStatus")
         self.assertEqual(bad_filter.status_code, 400)
         self.assertEqual(r1["room_id"], 1)
+
+    def _payload(self, **overrides):
+        payload = {
+            "room_id": 1,
+            "booker_name": "Rafhan",
+            "booker_unit": "Backend",
+            "purpose": "Uji Validasi",
+            "date": future_date(10),
+            "start_time": "09:00",
+            "end_time": "10:00",
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_past_date_rejected_but_today_allowed(self):
+        past = self.client.post("/reservations", json=self._payload(date=future_date(-1)))
+        self.assertEqual(past.status_code, 400)
+
+        today = self.client.post("/reservations", json=self._payload(date=today_wib()))
+        self.assertEqual(today.status_code, 201)
+
+        res_id = today.get_json()["reservation"]["id"]
+        moved = self.client.put(f"/reservations/{res_id}", json={"date": future_date(-1)})
+        self.assertEqual(moved.status_code, 400)
+
+    def test_past_reservation_can_still_be_completed(self):
+        created = self.client.post("/reservations", json=self._payload(status="Confirmed"))
+        res_id = created.get_json()["reservation"]["id"]
+        old_date = future_date(-3)
+        conn = open_connection(self.db_path)
+        conn.execute("UPDATE reservations SET date = ? WHERE id = ?;", (old_date, res_id))
+        conn.close()
+
+        done = self.client.put(f"/reservations/{res_id}", json={"date": old_date, "status": "Completed"})
+        self.assertEqual(done.status_code, 200)
+
+    def test_invalid_numbers_never_cause_500(self):
+        for bad in (10**30, True, 1.5, "abc", None, float("inf")):
+            with self.subTest(room_id=bad):
+                resp = self.client.post("/reservations", json=self._payload(room_id=bad))
+                self.assertEqual(resp.status_code, 400)
+
+        room = {"name": "X", "room_type": "Studio", "location": "L", "facilities": "F"}
+        for bad in (10**30, True, 2.9, 0, -1, None):
+            with self.subTest(capacity=bad):
+                resp = self.client.post("/rooms", json=dict(room, capacity=bad))
+                self.assertEqual(resp.status_code, 400)
+
+        huge = "9" * 30
+        self.assertEqual(self.client.get(f"/rooms/{huge}").status_code, 400)
+        self.assertEqual(self.client.delete(f"/reservations/{huge}").status_code, 400)
+        self.assertEqual(self.client.get(f"/reservations?room_id={huge}").status_code, 400)
+        # String angka tetap diterima
+        self.assertEqual(self.client.post("/reservations", json=self._payload(room_id="1")).status_code, 201)
+
+    def test_date_filter_is_normalized(self):
+        year = datetime.now(WIB).year + 1
+        self.client.post("/reservations", json=self._payload(date=f"{year}-01-05"))
+        resp = self.client.get(f"/reservations?date={year}-1-5")
+        self.assertEqual(resp.get_json()["count"], 1)
+
+    def test_locked_database_returns_503_json(self):
+        real_open = open_connection
+
+        def impatient_open(db_path):
+            conn = real_open(db_path)
+            conn.execute("PRAGMA busy_timeout = 0;")
+            return conn
+
+        locker = sqlite3.connect(self.db_path, isolation_level=None)
+        locker.execute("BEGIN IMMEDIATE;")
+        try:
+            with mock.patch("app.open_connection", impatient_open):
+                resp = self.client.post("/reservations", json=self._payload())
+        finally:
+            locker.execute("ROLLBACK;")
+            locker.close()
+        self.assertEqual(resp.status_code, 503)
+        self.assertIn("container_id", resp.get_json())
+        self.assertIn("X-Handled-By", resp.headers)
 
 
 if __name__ == "__main__":

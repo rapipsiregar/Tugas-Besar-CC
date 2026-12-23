@@ -12,7 +12,7 @@ import os
 import socket
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from flask import Flask, jsonify, request
@@ -27,6 +27,9 @@ VALID_STATUS_TRANSITIONS = {
     "Completed": {"Completed"},
     "Cancelled": {"Cancelled"},
 }
+
+# Zona waktu kampus (WIB). Kontainer berjalan dalam UTC, sehingga "hari ini" harus dihitung eksplisit.
+WIB = timezone(timedelta(hours=7))
 
 SEED_ROOMS = [
     (
@@ -90,6 +93,11 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def today_wib() -> str:
+    """Mengembalikan tanggal hari ini (WIB) berformat YYYY-MM-DD."""
+    return datetime.now(WIB).strftime("%Y-%m-%d")
+
+
 def get_db_path(app: Flask) -> str:
     return app.config.get("DB_PATH") or os.environ.get("DB_PATH", "/app/data/reservations.db")
 
@@ -106,7 +114,15 @@ def open_connection(db_path: str) -> sqlite3.Connection:
         conn.execute("PRAGMA journal_mode = WAL;")
     except sqlite3.OperationalError:
         pass
+    # Aman dari korupsi pada mode WAL, dan tidak perlu fsync di setiap COMMIT.
+    conn.execute("PRAGMA synchronous = NORMAL;")
     return conn
+
+
+def rollback_if_active(conn: sqlite3.Connection) -> None:
+    """ROLLBACK hanya bila transaksi aktif, agar error asli (mis. database locked) tidak tertimpa."""
+    if conn.in_transaction:
+        conn.execute("ROLLBACK;")
 
 
 def init_db(db_path: str) -> None:
@@ -168,7 +184,7 @@ def init_db(db_path: str) -> None:
                 conn.execute("COMMIT;")
                 return
             except Exception:
-                conn.execute("ROLLBACK;")
+                rollback_if_active(conn)
                 raise
             finally:
                 conn.close()
@@ -183,6 +199,16 @@ def clean_text(value: Any) -> str:
     if not isinstance(value, str):
         return ""
     return value.strip()
+
+
+def parse_int(value: Any) -> int | None:
+    """Menerima bilangan bulat atau string angka; bool, pecahan, dan lainnya menjadi None."""
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
 
 
 def parse_valid_date(value: Any) -> str | None:
@@ -261,6 +287,11 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     db_path = get_db_path(app)
     init_db(db_path)
 
+    # Satu koneksi idle per proses. Tanpa ini, setiap request menutup koneksi terakhir ke database,
+    # yang memaksa SQLite melakukan checkpoint dan menghapus berkas WAL berulang kali.
+    if not app.config.get("TESTING"):
+        app.extensions["sqlite_keeper"] = open_connection(db_path)
+
     def api_response(payload: dict[str, Any], status_code: int = 200):
         enriched = dict(payload)
         enriched["container_id"] = get_container_id()
@@ -279,6 +310,20 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     @app.errorhandler(405)
     def handle_method_not_allowed(_err):
         return api_response({"error": "Metode HTTP tidak diizinkan pada endpoint ini."}, 405)
+
+    @app.errorhandler(OverflowError)
+    def handle_number_too_large(_err):
+        # Dilempar sqlite3 ketika angka melebihi INTEGER 64-bit.
+        return api_response({"error": "Nilai angka terlalu besar."}, 400)
+
+    @app.errorhandler(500)
+    def handle_internal_error(_err):
+        return api_response({"error": "Terjadi kesalahan internal pada server."}, 500)
+
+    @app.errorhandler(sqlite3.OperationalError)
+    def handle_database_unavailable(err):
+        app.logger.error("Database tidak tersedia: %s", err)
+        return api_response({"error": "Database sedang sibuk. Silakan coba lagi."}, 503)
 
     @app.route("/health", methods=["GET"])
     def health_check():
@@ -387,16 +432,13 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         facilities = clean_text(data.get("facilities"))
         status = clean_text(data.get("status")) if "status" in data and data.get("status") is not None else "Available"
 
-        try:
-            capacity = int(data.get("capacity", 0))
-        except (TypeError, ValueError):
-            capacity = 0
+        capacity = parse_int(data.get("capacity"))
 
         if not name or not location or not facilities:
             return api_response({"error": "Field name, location, dan facilities wajib diisi."}, 400)
         if room_type not in VALID_ROOM_TYPES:
             return api_response({"error": f"room_type harus salah satu dari: {', '.join(VALID_ROOM_TYPES)}."}, 400)
-        if capacity <= 0:
+        if capacity is None or capacity <= 0:
             return api_response({"error": "capacity harus berupa bilangan bulat > 0."}, 400)
         if status not in VALID_ROOM_STATUSES:
             return api_response({"error": f"status harus salah satu dari: {', '.join(VALID_ROOM_STATUSES)}."}, 400)
@@ -419,7 +461,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             created = dict(conn.execute("SELECT * FROM rooms WHERE id = ?;", (cur.lastrowid,)).fetchone())
             conn.execute("COMMIT;")
         except Exception:
-            conn.execute("ROLLBACK;")
+            rollback_if_active(conn)
             raise
         finally:
             conn.close()
@@ -435,13 +477,14 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
         room_id: int | None = None
         if room_id_raw:
-            try:
-                room_id = int(room_id_raw)
-            except ValueError:
+            room_id = parse_int(room_id_raw)
+            if room_id is None:
                 return api_response({"error": "Parameter room_id harus berupa angka."}, 400)
 
-        if date_filter and not parse_valid_date(date_filter):
-            return api_response({"error": "Parameter date harus berformat YYYY-MM-DD."}, 400)
+        if date_filter:
+            date_filter = parse_valid_date(date_filter)
+            if not date_filter:
+                return api_response({"error": "Parameter date harus berformat YYYY-MM-DD."}, 400)
 
         if status_filter and status_filter not in ALL_RESERVATION_STATUSES:
             return api_response(
@@ -516,9 +559,8 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         if not isinstance(data, dict):
             return api_response({"error": "Body permintaan harus berupa JSON valid."}, 400)
 
-        try:
-            room_id = int(data.get("room_id"))
-        except (TypeError, ValueError):
+        room_id = parse_int(data.get("room_id"))
+        if room_id is None:
             return api_response({"error": "Field room_id wajib diisi dengan angka valid."}, 400)
 
         booker_name = clean_text(data.get("booker_name"))
@@ -541,6 +583,8 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             )
         if not date_str:
             return api_response({"error": "Format date tidak valid. Gunakan YYYY-MM-DD."}, 400)
+        if date_str < today_wib():
+            return api_response({"error": "Tanggal reservasi tidak boleh di masa lampau."}, 400)
         if not start_time or not end_time:
             return api_response({"error": "Format start_time dan end_time wajib HH:MM (24 jam)."}, 400)
         if start_time >= end_time:
@@ -616,7 +660,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             conn.execute("COMMIT;")
             created = row_to_reservation(created_row)
         except Exception:
-            conn.execute("ROLLBACK;")
+            rollback_if_active(conn)
             raise
         finally:
             conn.close()
@@ -666,9 +710,8 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                 )
 
             if "room_id" in data:
-                try:
-                    new_room_id = int(data["room_id"])
-                except (TypeError, ValueError):
+                new_room_id = parse_int(data["room_id"])
+                if new_room_id is None:
                     conn.execute("ROLLBACK;")
                     return api_response({"error": "room_id harus berupa angka valid."}, 400)
             else:
@@ -708,6 +751,10 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             if not new_date:
                 conn.execute("ROLLBACK;")
                 return api_response({"error": "Format date tidak valid. Gunakan YYYY-MM-DD."}, 400)
+            # Hanya saat tanggal diubah: reservasi yang sudah lewat tetap bisa ditandai selesai.
+            if new_date != existing["date"] and new_date < today_wib():
+                conn.execute("ROLLBACK;")
+                return api_response({"error": "Tanggal reservasi tidak boleh di masa lampau."}, 400)
             if not new_start or not new_end:
                 conn.execute("ROLLBACK;")
                 return api_response({"error": "Format start_time dan end_time wajib HH:MM."}, 400)
@@ -770,7 +817,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             conn.execute("COMMIT;")
             updated = row_to_reservation(updated_row)
         except Exception:
-            conn.execute("ROLLBACK;")
+            rollback_if_active(conn)
             raise
         finally:
             conn.close()
@@ -792,7 +839,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             conn.execute("DELETE FROM reservations WHERE id = ?;", (res_id,))
             conn.execute("COMMIT;")
         except Exception:
-            conn.execute("ROLLBACK;")
+            rollback_if_active(conn)
             raise
         finally:
             conn.close()
