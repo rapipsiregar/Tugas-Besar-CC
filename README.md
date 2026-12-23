@@ -12,7 +12,7 @@ REST API Flask yang bisa di-scale di belakang Nginx, dengan data yang tetap utuh
 ![SQLite](https://img.shields.io/badge/SQLite-WAL-003B57?logo=sqlite&logoColor=white)
 ![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-[Mulai cepat](#mulai-cepat) · [Arsitektur](#arsitektur) · [API](#api) · [Benchmark](#benchmark) · [CI/CD](#cicd) · [Tim](#tim)
+[Mulai cepat](#mulai-cepat) · [Arsitektur](#arsitektur) · [API](#api) · [Benchmark](#benchmark) · [CI/CD](#cicd) · [Tim](#tim) · [Video demo](https://drive.google.com/drive/folders/16whlzacUlkbovXDU_wgJxkAns8FRyxbv?usp=sharing)
 
 <img src="aset/preview_ui_jadwal_timeline.png" alt="Halaman jadwal RuangKu dengan garis waktu harian dan tabel reservasi" width="820">
 
@@ -157,6 +157,12 @@ docker run --rm --network tubescc_app-net -v "$PWD/tests:/tests:ro" \
 docker compose exec backend python -m unittest discover -s tests -v
 ```
 
+**Jadwal bentrok.** Dari 20 pesanan yang dikirim bersamaan, hanya satu yang diterima (`201`) dan sisanya ditolak (`409`):
+
+```bash
+bash tests/uji_bentrok.sh
+```
+
 **Load balancing.** ID kontainer yang muncul harus bergantian:
 
 ```bash
@@ -185,7 +191,7 @@ Agar berjalan otomatis setiap push ke `main`, buat job Pipeline dari repositori 
 ```text
 ├── backend/             REST API Flask, Dockerfile, dan unit test
 ├── frontend/            HTML, CSS, dan JavaScript
-├── tests/               Skrip beban k6
+├── tests/               Skrip beban k6 dan uji jadwal bentrok
 ├── aset/                Diagram, screenshot, dan hasil benchmark
 ├── docker-compose.yml   Layanan, jaringan, dan volume
 ├── nginx.conf           Reverse proxy dan load balancer
